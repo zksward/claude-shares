@@ -444,7 +444,7 @@ export function photoPlace(dir) {
   async function feel(id) {
     const m = MOODS[id];
     const [picture, storm, trees, bolts] = await Promise.all(
-      m.view ? [view(m.view)] : [blank, view('storm'), view('trees'), view('bolts')],
+      m.view ? [view(meta.views?.[id] ?? m.view)] : [blank, view('storm'), view('trees'), view('bolts')],
     );
     return () => {
       uniforms.tView.value = picture;

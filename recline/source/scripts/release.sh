@@ -2,9 +2,13 @@
 # Builds and copies the site and its source into a claude-shares checkout: scripts/release.sh ../claude-shares
 set -e
 out="$1/recline"
+# The big files are not in the source copy: from a fresh checkout, first copy the site's places, views and sounds into public.
+for d in places views sounds; do
+  [ -d "public/$d" ] || { echo "public/$d is missing: cp -r $out/$d public/"; exit 1; }
+done
 npx vite build
 # A place still marked as a draft must not go out.
-for id in castle-library:library great-hall:hall dark-manor:manor witch-cottage:cottage ski-chalet:chalet; do
+for id in castle-library:library great-hall:hall dark-manor:manor witch-cottage:cottage ski-chalet:chalet redwood:redwood enchanted:enchanted cotswolds:cotswolds; do
   grep -q "  ${id#*:}: { draft" src/places.js && rm -rf "dist/places/${id%:*}"
 done
 rm -rf "$out/assets" "$out/source" "$out/places"

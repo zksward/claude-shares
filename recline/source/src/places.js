@@ -272,6 +272,14 @@ const SNOWY = [
   ['snowy_hillside', 'Above the village', 0],
 ];
 
+const REDWOODS = ['In the ring of giants', 'At the foot of a giant', 'Inside the hollow tree', 'On the fallen giant', 'On the path', 'Among the ferns']
+  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, cover: k === 2 ? 1 : 0 }]);
+
+const ENCHANTED = ['Beside the still pool', 'Among the old roots', 'In the mushroom ring', 'On the mossy steps', 'Under the hanging moss', 'Where the bluebells begin']
+  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, lamps: 1 }]);
+const COTSWOLDS = ['On the green', 'On the bridge', 'In the lane', 'In the cottage garden', 'By the water', 'Under the willow']
+  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, lamps: 1 }]);
+
 const DARK_WOOD = [
   ['forest_grove', 'Among the bare oaks', 0], ['xanderklinge', 'In the mossy ravine', 0, { solid: 1 }],
   ['dark_autumn_forest', 'Where the paths part', 0], ['felsenlabyrinth', 'In the stone maze', 0], ['muddy_autumn_forest', 'On the fallen leaves', 0],
@@ -294,6 +302,9 @@ export const PLACES = {
   cottage: { draft: true, label: 'Witch cottage', mood: 'dusk', hearth: true, build: () => photoPlace('./places/witch-cottage') },
   chalet: { draft: true, label: 'Ski chalet', mood: 'snow', hearth: true, build: () => photoPlace('./places/ski-chalet') },
   mossy: { label: 'Enchanted wood', mood: 'dusk', build: () => woods('./places/mossy-wood', MOSSY, { fireflies: 240 }) },
+  redwood: { draft: true, label: 'Redwood grove', mood: 'sunny', build: () => woods('./places/redwood', REDWOODS) },
+  enchanted: { draft: true, label: 'Enchanted forest', mood: 'dusk', build: () => woods('./places/enchanted', ENCHANTED, { fireflies: 320 }) },
+  cotswolds: { draft: true, label: 'Cotswold village', mood: 'sunny', build: () => woods('./places/cotswolds', COTSWOLDS) },
   darkwood: { label: 'Dark forest', mood: 'fog', build: () => woods('./places/dark-forest', DARK_WOOD) },
   courts: { label: 'Castle courts', mood: 'storm', build: () => woods('./places/castle-courts', COURTS) },
   london: { label: 'London', mood: 'fog', build: () => woods('./places/london', LONDON) },

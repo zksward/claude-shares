@@ -29,7 +29,7 @@ void main(){
   if (uFlat > 0.) c = c / (1. + l * uFlat) * pow(l * uFlat / (1. + l * uFlat), .7) * 1.5; // shadows stay deep
   c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), uGrey) * uLand;
   c *= mix(1., uCanopy, smoothstep(.1, .9, up)); // leaves overhead are seen against the light
-  if (uLamps > 0. && uFlat > 0.) c += photo * smoothstep(.35, 1.6, l) * smoothstep(.45, .8, 1. - photo.b / max(photo.r, 1e-4)) * uLamps * .5; // lamps stay lit
+  if (uLamps > 0. && uFlat > 0.) c += photo * smoothstep(.35, 1.6, l) * smoothstep(.45, .8, 1. - photo.b / max(photo.r, 1e-4)) * smoothstep(1.02, 1.25, photo.r / max(photo.g, 1e-4)) * uLamps * .5; // lamps stay lit
   if (uFlash.x > 0.) c += photo * vec3(.55, .66, .85) * uFlash.x * .55;
 
   vec3 s;
@@ -131,7 +131,8 @@ function swarm(n) {
 
 /**
  * @param {Array} spots [picture, seat name, degrees to turn it, { cover: 1 under a roof, lamps: 1 to keep lamps lit in dark moods,
- *   solid: 1 when pale blue things are walls or water, not sky between leaves }]
+ *   solid: 1 when pale blue things are walls or water, not sky between leaves,
+ *   sun: 1 when a second picture, <picture>-sun, was made in sunlight }]
  * @param {{ fireflies?: number, gain?: number }} options
  */
 export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
@@ -181,8 +182,9 @@ export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
     if (now?.seat === k && now.mood === id) return;
     const m = MOODS[id];
     const g = GRADE[id];
+    const picture = spots[k][0] + (spots[k][3]?.sun && id === 'sunny' ? '-sun' : '');
     const [photo, storm, bolts] = await Promise.all([
-      k !== now?.seat && load(`${dir}/${spots[k][0]}.webp`, { wrap: true }),
+      picture !== now?.picture && load(`${dir}/${picture}.webp`, { wrap: true }),
       m.flash && view('storm'), m.flash && view('bolts'),
     ]);
     if (mine !== turn) return;
@@ -203,7 +205,7 @@ export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
     for (const [u, key] of [['uLand', 'land'], ['uLow', 'low'], ['uHigh', 'high'], ['uGlow', 'glow'], ['uFog', 'fog']]) uniforms[u].value.set(...g[key]);
     for (const [u, x] of [['uMist', g.mist], ['uCanopy', g.canopy], ['uGrey', g.grey], ['uFlat', g.flat], ['uStars', g.stars], ['uOwnSky', g.own], ['uSeen', g.seen], ['uRain', m.rain], ['uSnow', m.snow]]) uniforms[u].value = x;
     if (flies) flies.visible = id === 'dusk';
-    userData.now = { seat: k, mood: id };
+    userData.now = { seat: k, mood: id, picture };
     shell.visible = true;
     fade = 1;
   };
