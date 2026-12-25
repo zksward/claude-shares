@@ -139,6 +139,7 @@ function swarm(n) {
 /**
  * @param {Array} spots [picture, seat name, degrees to turn it, { cover: 1 under a roof, lamps: 1 to keep lamps lit in dark moods,
  *   lampsFrom: how bright a lamp is at least, where sunlit leaves would pass for lamps; lift: brightens deep shadow;
+ *   grade: changes to a mood's grade below, as { dusk: { land: [...] } };
  *   haze: less than 1 when the picture has mist of its own,
  *   solid: 1 when pale blue things are walls or water, not sky between leaves,
  *   sun: 1 when a second picture, <picture>-sun, was made in sunlight }]
@@ -190,7 +191,7 @@ export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
     const now = userData.now;
     if (now?.seat === k && now.mood === id) return;
     const m = MOODS[id];
-    const g = GRADE[id];
+    const g = { ...GRADE[id], ...spots[k][3]?.grade?.[id] };
     const picture = spots[k][0] + (spots[k][3]?.sun && id === 'sunny' ? '-sun' : '');
     const [photo, storm, bolts] = await Promise.all([
       picture !== now?.picture && load(`${dir}/${picture}.webp`, { wrap: true }),
