@@ -6,10 +6,35 @@
 import * as THREE from 'three';
 import { roundedPlane } from './panel.js';
 
+// How much of the paper is there, and its color: shared by every page surface.
+const paperUniforms = { uOpacity: { value: 1 }, uPaper: { value: new THREE.Color() } };
+export function setPaper(color, opacity) {
+  paperUniforms.uPaper.value.set(color);
+  paperUniforms.uOpacity.value = opacity;
+}
+
+/** A page surface. Sheets hold paper at half alpha and ink at full (see `paint`), so coverage can be read back here
+ * and the paper thinned out behind words and pictures that stay solid. */
+function pageMaterial(extra) {
+  const m = new THREE.MeshBasicMaterial({ ...extra, transparent: true });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, paperUniforms);
+    sh.fragmentShader = `uniform float uOpacity; uniform vec3 uPaper;\n${sh.fragmentShader}`.replace('#include <map_fragment>', /* glsl */`
+#ifdef USE_MAP
+      vec4 t = texture2D(map, vMapUv);
+      float ink = clamp(2. * t.a - 1., 0., 1.);
+      float a = mix(uOpacity, 1., ink);
+      vec3 c = max(t.rgb - (1. - uOpacity) * (1. - ink) * uPaper, 0.);
+      diffuseColor *= vec4(c / max(a, .001), a);
+#endif`);
+  };
+  return m;
+}
+
 const flat = (extra) => new THREE.MeshBasicMaterial({ ...extra });
 
 function pageStyle(w, h, pages) {
-  const mesh = new THREE.Mesh(roundedPlane(w * pages, h, 0.018), flat());
+  const mesh = new THREE.Mesh(roundedPlane(w * pages, h, 0.018), pageMaterial());
   const group = new THREE.Group().add(mesh);
   return {
     group,
@@ -31,14 +56,14 @@ function screenStyle(w, h) {
     }
     return g;
   };
-  const mesh = new THREE.Mesh(curve(W, h, 0), flat());
+  const mesh = new THREE.Mesh(curve(W, h, 0), pageMaterial());
   const bezel = new THREE.Mesh(curve(W + 0.03, h + 0.03, -0.006), flat({ color: 0x08080b }));
   const back = new THREE.Mesh(curve(W + 0.03, h + 0.03, -0.007), flat({ color: 0x050507, side: THREE.BackSide }));
   return {
     group: new THREE.Group().add(back, bezel, mesh),
     hits: [mesh],
     show(t) { setMap(mesh, t); },
-    tint(v) { mesh.material.color.setScalar(v); },
+    tint(v, paper, solid) { mesh.material.color.setScalar(v); bezel.visible = back.visible = solid; },
   };
 }
 
@@ -70,10 +95,10 @@ function bookStyle(w, h) {
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     return g;
   };
-  const left = new THREE.Mesh(leafGeometry(-1), flat({ vertexColors: true }));
-  const right = new THREE.Mesh(leafGeometry(1), flat({ vertexColors: true }));
-  const front = new THREE.Mesh(leafGeometry(1), flat({ vertexColors: true }));
-  const back = new THREE.Mesh(leafGeometry(-1), flat({ vertexColors: true }));
+  const left = new THREE.Mesh(leafGeometry(-1), pageMaterial({ vertexColors: true }));
+  const right = new THREE.Mesh(leafGeometry(1), pageMaterial({ vertexColors: true }));
+  const front = new THREE.Mesh(leafGeometry(1), pageMaterial({ vertexColors: true }));
+  const back = new THREE.Mesh(leafGeometry(-1), pageMaterial({ vertexColors: true }));
   front.visible = back.visible = false;
   front.frustumCulled = back.frustumCulled = false;
 
@@ -144,7 +169,8 @@ function bookStyle(w, h) {
       pose(anim.dir > 0 ? e : 1 - e);
       return true;
     },
-    tint(v, paper) {
+    tint(v, paper, solid) {
+      for (const m of [board, ...edges]) m.visible = solid; // only the open pages, once they can be seen through
       for (const m of [left, right, front, back]) m.material.color.setScalar(v);
       for (const m of edges) m.material.color.set(paper).multiplyScalar(v * m.userData.tone);
       board.material.color.set(0x5a3026).multiplyScalar(0.35 + v * 0.65);

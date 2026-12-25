@@ -48,6 +48,18 @@ const pg = (await st()).page; await page.evaluate(() => { xrd.hands.right.positi
 await page.evaluate(() => xrd.hands.right.updatePinchValue(1)); await wait(200); await page.evaluate(() => xrd.hands.right.updatePinchValue(0)); await wait(); s = await st(); ok('stray pinch ignored', s.page === pg, `${pg}→${s.page}`);
 await page.evaluate(() => xrd.hands.right.quaternion.set(0, 0, 0, 1)); await wait();
 await page.evaluate(() => xrd.hands.right.updatePinchValue(1)); await wait(200); await page.evaluate(() => xrd.hands.right.updatePinchValue(0)); await wait(700); s = await st(); ok('pinch on page turns', s.page !== pg, `${pg}→${s.page}`);
+const see = await page.evaluate(async () => {
+  const { reader: r, store } = __app();
+  const at = (x, y) => { const [cr, cg, cb, ca] = r.sheets.find((q) => q.texture === r.texture).ctx.getImageData(x, y, 1, 1).data; return [cr, cg, cb, ca]; };
+  r.set({ opacity: 0.2, ink: 'white' }); await r.busy;
+  const paper = at(20, 20);
+  const c = r.sheets.find((q) => q.texture === r.texture); const d = c.ctx.getImageData(0, 0, c.canvas.width, c.canvas.height).data;
+  let white = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 250 && d[i + 1] > 250 && d[i + 2] > 250 && d[i + 3] > 250) white++;
+  const saved = store.loadSettings();
+  r.set({ opacity: 1, ink: 'auto' }); await r.busy;
+  return { paper: paper[3], white, saved: [saved.opacity, saved.ink] };
+});
+ok('see-through page, white words', Math.abs(see.paper - 128) < 3 && see.white > 2000 && see.saved[0] === 0.2 && see.saved[1] === 'white', JSON.stringify(see));
 await page.evaluate(() => __app().reader.session.end()); await wait(600); ok('exit restores 2D bar', await page.isVisible('#back')); await page.screenshot({ path: '/tmp/recline-x6.jpg', type: 'jpeg' });
 await page.evaluate(() => document.getElementById('ar').click()); await wait(700); ok('passthrough hides place', await page.evaluate(() => { const r = __app().reader; return r.passthrough && !r.scene.background && r.places.group.children.every((c) => !c.visible); }));
 await page.evaluate(() => __app().reader.session.end()); await wait(500);

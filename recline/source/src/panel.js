@@ -79,6 +79,15 @@ export class Panel {
         const cap = 56;
         ctx.drawImage(b.image, b.x + inset, b.y + inset, b.w - inset * 2, b.h - cap - inset);
       }
+      if (b.swatch) {
+        ctx.fillStyle = b.swatch;
+        ctx.strokeStyle = C.soft;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(b.x + b.w / 2, b.y + b.h / 2, 24, 0, 7);
+        ctx.fill();
+        ctx.stroke();
+      }
       const size = b.size ?? 38;
       ctx.font = `${b.bold ? 700 : 400} ${size}px ${b.face ?? UI}`;
       ctx.fillStyle = b.on ? C.onInk : b.soft ? C.soft : C.ink;

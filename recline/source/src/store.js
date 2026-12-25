@@ -1,7 +1,7 @@
 // Books and reading positions, kept in this browser only (IndexedDB). Falls back to memory where storage is blocked.
 import { STYLES } from './styles.js';
 import { PLACES } from './places.js';
-import { FONTS, THEMES } from './layout.js';
+import { FONTS, THEMES, INKS } from './layout.js';
 
 const memory = { books: new Map(), files: new Map() };
 let dbPromise;
@@ -45,12 +45,13 @@ const KEY = 'recline-settings';
 export const DEFAULTS = {
   style: 'page',  font: 'serif', size: 52, leading: 1.5, justify: false, spread: false,
   theme: 'sepia', brightness: 0.85, distance: 1.5, scale: 1, place: 'dusk', sound: true,
+  ink: 'auto', opacity: 1,
 };
 export function loadSettings() {
   let s = { ...DEFAULTS };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* start fresh */ }
   // A saved choice may no longer exist after an update.
-  for (const [key, known] of [['style', STYLES], ['place', PLACES], ['font', FONTS], ['theme', THEMES]]) {
+  for (const [key, known] of [['style', STYLES], ['place', PLACES], ['font', FONTS], ['theme', THEMES], ['ink', INKS]]) {
     if (!Object.hasOwn(known, s[key])) s[key] = DEFAULTS[key];
   }
   return s;

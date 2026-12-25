@@ -1,12 +1,12 @@
 // The 3D reader: page, controls, pointing (controllers, hands, mouse) and WebXR sessions.
 import * as THREE from 'three';
-import { PAGE, FONTS, THEMES } from './layout.js';
+import { PAGE, FONTS, THEMES, INKS, inkOf, seeThrough } from './layout.js';
 import { BookView } from './book-view.js';
 import { Panel, roundedPlane, canvasTexture } from './panel.js';
 import { makePlaces, PLACES } from './places.js';
 import { EYE } from './photo-place.js';
 import * as ambience from './ambience.js';
-import { STYLES, isSpread } from './styles.js';
+import { STYLES, isSpread, setPaper } from './styles.js';
 
 const thumbs = {};
 for (const [path, url] of Object.entries(import.meta.glob('./thumbs/*.jpg', { eager: true, import: 'default' }))) {
@@ -117,7 +117,7 @@ export class Reader {
     return this.queue(async () => { await this.view.goTo(entry.index, entry.hash); await this.show(); });
   }
 
-  key(v) { return `${this.bookSerial}|${v.index}|${v.page}|${this.view.layoutKey()}|${this.settings.theme}|${this.view.step}`; }
+  key(v) { return `${this.bookSerial}|${v.index}|${v.page}|${this.view.layoutKey()}|${this.settings.theme}|${inkOf(this.settings)}|${seeThrough(this.settings)}|${this.view.step}`; }
 
   async sheet(v, keep) {
     const key = this.key(v);
@@ -175,7 +175,8 @@ export class Reader {
       for (const m of this.body.hits) m.userData.page = true;
       this.desk.add(this.body.group);
     }
-    this.body.tint(s.brightness, THEMES[s.theme].bg);
+    setPaper(THEMES[s.theme].bg, s.opacity);
+    this.body.tint(s.brightness, THEMES[s.theme].bg, s.opacity >= 1);
     this.bar.mesh.position.set(0, -PAGE_H / 2 - 0.085, 0.05);
     this.bar.mesh.rotation.x = -0.3;
     this.handle.position.set(0, -PAGE_H / 2 - 0.17, 0.08);
@@ -190,8 +191,9 @@ export class Reader {
   // ---- Controls ---------------------------------------------------------------------------
 
   set(change) {
-    const relayout = ['font', 'size', 'leading', 'justify', 'theme', 'spread', 'style'].some((k) => k in change);
+    const soft = seeThrough(this.settings);
     Object.assign(this.settings, change);
+    const relayout = ['font', 'size', 'leading', 'justify', 'theme', 'ink', 'spread', 'style'].some((k) => k in change) || soft !== seeThrough(this.settings);
     this.hooks.onSettings?.(this.settings);
     this.menu.draw();
     if (!relayout) this.shape(); // otherwise wait for the new pages, so shape and texture change together
@@ -288,6 +290,10 @@ export class Reader {
         { id: 'rag', label: 'Left aligned', on: !s.justify, act: () => this.set({ justify: false }) },
         { id: 'just', label: 'Justified', on: s.justify, act: () => this.set({ justify: true }) },
       ]);
+      label('Text color', INKS[s.ink].label);
+      row(Object.entries(INKS).map(([id, t]) => ({
+        id: `ink-${id}`, label: id === 'auto' ? 'Match' : '', swatch: t.ink, size: 32, on: s.ink === id, act: () => this.set({ ink: id }),
+      })));
     } else if (this.mode === 'view') {
       label('Style');
       row(Object.entries(STYLES).map(([id, t]) => ({ id: `s-${id}`, label: t.label, on: s.style === id, act: () => this.setStyle(id) })));
@@ -301,6 +307,7 @@ export class Reader {
       label('Page color');
       row(Object.entries(THEMES).map(([id, t]) => ({ id, label: t.label, on: s.theme === id, act: () => this.set({ theme: id }) })));
       stepper('Page brightness', `${Math.round(s.brightness * 100)}%`, 'brightness', 0.1, 0.25, 1, 'Dimmer', 'Brighter');
+      stepper('Page opacity', s.opacity ? `${Math.round(s.opacity * 100)}%` : 'Clear', 'opacity', 0.1, 0, 1, 'More see-through', 'More solid');
       stepper('Page size', `${Math.round(s.scale * 100)}%`, 'scale', 0.1, 0.5, 2, 'Smaller', 'Larger');
       label('Distance', `${s.distance.toFixed(1)} m`);
       row([

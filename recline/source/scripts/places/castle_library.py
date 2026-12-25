@@ -17,32 +17,6 @@ CASE_H = 3.35
 rnd = random.Random(23)
 
 
-def arch(half, spring, rise, n=14):
-    """Points of a two-centred pointed arch from left springing to right, as (x, z)."""
-    r = (half * half + rise * rise) / (2 * half)
-    pts = []
-    top = math.atan2(rise, r - half)
-    for i in range(n + 1):
-        t = top * i / n
-        pts.append((-half + r - r * math.cos(t), spring + r * math.sin(t)))
-    return pts + [(-x, z) for x, z in reversed(pts[:-1])]
-
-
-def tube(name, lines, radius, mat, res=2, closed=False):
-    """Mouldings along 3D polylines."""
-    c = bpy.data.curves.new(name, 'CURVE')
-    c.dimensions = '3D'
-    c.bevel_depth, c.bevel_resolution = radius, res
-    for pts in lines:
-        s = c.splines.new('POLY')
-        s.points.add(len(pts) - 1)
-        for p, q in zip(s.points, pts):
-            p.co = (*q, 1)
-        s.use_cyclic_u = closed
-    c.materials.append(mat)
-    return link(bpy.data.objects.new(name, c))
-
-
 def build():
     reset()
     oak = dict(size=1.15, value=0.40, sat=0.75, vary=0.25, rough=0.12, bump=0.45, coat=0.08, hue=0.505)
@@ -60,104 +34,10 @@ def build():
     lead = plain('lead', (.03, .03, .032), 0.65)
     mats = book_materials()
 
-    glass = bpy.data.materials.new('glass')
-    glass.use_nodes = True
-    nt = glass.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new('ShaderNodeOutputMaterial')
-    mix = nt.nodes.new('ShaderNodeMixShader')
-    mix.inputs[0].default_value = .07
-    gl = nt.nodes.new('ShaderNodeBsdfGlossy')
-    gl.inputs['Roughness'].default_value = .06
-    tr = nt.nodes.new('ShaderNodeBsdfTransparent')
-    no = nt.nodes.new('ShaderNodeTexVoronoi')  # every quarry a slightly different glass
-    no.inputs['Scale'].default_value = 9
-    ramp = nt.nodes.new('ShaderNodeMix')
-    ramp.data_type = 'RGBA'
-    ramp.inputs['A'].default_value = (.50, .62, .60, 1)
-    ramp.inputs['B'].default_value = (.92, .95, .86, 1)
-    nt.links.new(no.outputs['Color'], ramp.inputs['Factor'])
-    nt.links.new(ramp.outputs['Result'], tr.inputs[0])
-    nt.links.new(tr.outputs[0], mix.inputs[1])
-    nt.links.new(gl.outputs[0], mix.inputs[2])
-    nt.links.new(mix.outputs[0], out.inputs[0])
+    gothic = dict(stone=stone, dressed=dressed, glass=old_glass(), lead=lead, iron=iron)
 
     # -- shell
     box('floor', (-W, Y0, -.1), (W, Y1, 0), floor)
-
-    def wall_with_window(place, u0, u1, zt, cx, half, sill, spring, rise, lights, deep=.55):
-        """A wall panel from u0 to u1 with a traceried pointed window; `place(u, d, z)` maps wall space to the room,
-        d measured outwards from the inner face."""
-        a = arch(half, spring, rise)
-        v, f = [], []
-
-        def quad(*p):
-            b = len(v)
-            v.extend(place(*q) for q in p)
-            f.append((b, b + 1, b + 2, b + 3))
-        quad((u0, 0, 0), (cx - half, 0, 0), (cx - half, 0, zt), (u0, 0, zt))
-        quad((cx + half, 0, 0), (u1, 0, 0), (u1, 0, zt), (cx + half, 0, zt))
-        quad((cx - half, 0, 0), (cx + half, 0, 0), (cx + half, 0, sill), (cx - half, 0, sill))
-        for (x, z), (x2, z2) in zip(a, a[1:]):
-            quad((cx + x, 0, z), (cx + x2, 0, z2), (cx + x2, 0, zt), (cx + x, 0, zt))
-        mesh('wall', v, f, stone)
-        v, f = [], []
-        ring = [(-half, sill)] + a + [(half, sill)]
-        for (x, z), (x2, z2) in zip(ring, ring[1:] + ring[:1]):  # splayed reveal
-            quad((cx + x, 0, z), (cx + x2, 0, z2), (cx + x2 * .92, deep, z2 - (.0 if z2 > sill else -.10)), (cx + x * .92, deep, z - (.0 if z > sill else -.10)))
-        mesh('reveal', v, f, dressed)
-        P = lambda u, z, d=deep - .1: tuple(place(cx + u, d, z))
-        k = .93
-        tube('hood', [[P(x * 1.03, z + .03, -.02) for x, z in ring]], .055, dressed)
-        lines = [[P(x * k, z) for x, z in ring]]
-        lw = 2 * half * k / lights
-        sub = spring - half * .10
-        for i in range(1, lights):
-            u = -half * k + i * lw
-            lines.append([P(u, sill), P(u, sub)])
-        heads = []
-        for i in range(lights):
-            c = -half * k + (i + .5) * lw
-            heads.append([P(c + x, z) for x, z in arch(lw / 2, sub, lw * .72, 8)])
-            # cusps
-            for s in (-1, 1):
-                heads.append([P(c + s * lw * .5, sub + lw * .10), P(c + s * lw * .30, sub + lw * .24), P(c + s * lw * .20, sub + lw * .42), P(c + s * lw * .27, sub + lw * .52)])
-        # Panel tracery: the mullions carry on up into the head of the arch.
-        def top(u):
-            for (x, z), (x2, z2) in zip(a, a[1:]):
-                if x * k <= u <= x2 * k:
-                    return z + (z2 - z) * (u / k - x) / max(1e-6, x2 - x)
-            return spring
-        for i in range(lights):
-            c = -half * k + (i + .5) * lw
-            if top(c) > sub + lw * .75 + .1:
-                heads.append([P(c, sub + lw * .72), P(c, top(c))])
-        for i in range(1, lights):
-            u = -half * k + i * lw
-            z = sub + lw * .72
-            if top(u) > z + .25:
-                q = lw * .23
-                heads.append([P(u + q * math.sin(t * math.tau / 20) * (1 + .22 * math.cos(4 * t * math.tau / 20)), z + .02 + q * math.cos(t * math.tau / 20) * (1 + .22 * math.cos(4 * t * math.tau / 20))) for t in range(21)])
-        tube('mullions', lines, .055, dressed, 1)
-        tube('tracery', heads, .034, dressed, 1)
-        g = [P(x * k, z) for x, z in ring]
-        mesh('glass', g, [tuple(range(len(g)))], glass)
-        came = []
-        q = .15
-        n = int((spring + rise - sill) / (q * 1.45)) + int(2 * half / q) + 2
-        for sgn in (-1, 1):
-            for i in range(-n, n):
-                seg = []
-                for t in range(61):
-                    u = -half * k + 2 * half * k * t / 60
-                    z = sill + (i * q + sgn * (u + half * k)) * 1.45
-                    if sill <= z <= top(u):
-                        seg.append(P(u, z, deep - .103))
-                if len(seg) > 1:
-                    came.append([seg[0], seg[-1]])
-        tube('cames', came, .005, lead, 0)
-        bars = [[P(-half * k, z, deep - .13), P(half * k, z, deep - .13)] for z in [sill + .55 * j for j in range(1, int((sub - sill) / .55) + 1)]]
-        tube('bars', bars, .008, iron, 0)
 
     edges = [Y0] + [y for y in CASES if y > Y0 + 1] + [Y1]
     for a, b in zip(edges, edges[1:]):
@@ -166,8 +46,8 @@ def build():
             if b - a < 1.6:
                 box('pier', (s * W, a, 0), (s * (W + .5), b, EAVES), stone)
             else:
-                wall_with_window(lambda u, d, z, s=s: (s * (W + d), u, z), a, b, EAVES, (a + b) / 2, half, 1.75, 3.35, half * 1.68, 2)
-    wall_with_window(lambda u, d, z: (u, Y1 + d, z), -W, W, RIDGE + .3, 0, 2.1, 1.9, 3.9, 3.25, 5, .7)
+                window_wall(gothic, lambda u, d, z, s=s: (s * (W + d), u, z), a, b, EAVES, (a + b) / 2, half, 1.75, 3.35, half * 1.68, 2)
+    window_wall(gothic, lambda u, d, z: (u, Y1 + d, z), -W, W, RIDGE + .3, 0, 2.1, 1.9, 3.9, 3.25, 5, .7)
     box('back', (-W, Y0 - .3, 0), (W, Y0, RIDGE + .3), stone)
     recentre(model('large_castle_door', (0, 0, 0), 180, .92), (0, Y0 + .10, 0))
 
@@ -335,74 +215,6 @@ def build():
     return bpy.context.scene
 
 
-def open_book(at, turn, paper, mats, rnd, tilt=0):
-    """A book lying open: two curved blocks of pages with lines of writing, on a leather cover."""
-    w, h = .19, .27
-    m = bpy.data.materials.get('written')
-    if not m:
-        m = bpy.data.materials.new('written')
-        m.use_nodes = True
-        nt = m.node_tree
-        b = nt.nodes['Principled BSDF']
-        b.inputs['Roughness'].default_value = .85
-        uv = nt.nodes.new('ShaderNodeTexCoord')
-        im = nt.nodes.new('ShaderNodeTexImage')
-        im.image = bpy.data.images.load(page_image())
-        nt.links.new(uv.outputs['UV'], im.inputs[0])
-        nt.links.new(im.outputs[0], b.inputs['Base Color'])
-    v, f, uvs = [], [], []
-    n = 14
-    for s in (-1, 1):
-        b0 = len(v)
-        for i in range(n + 1):
-            t = i / n
-            z = .032 * (1 - t) ** .5 * min(1, t * 9 + .35) + .006
-            for j in (0, 1):
-                v.append((s * w * t, (j - .5) * h, z))
-                uvs.append((.5 + s * .5 * t, j))
-        f += [(b0 + 2 * i, b0 + 2 * i + 1, b0 + 2 * i + 3, b0 + 2 * i + 2) for i in range(n)]
-    top = mesh('open', v, f, m, True, uvs)
-    base = box('boards', (-w - .008, -h / 2 - .006, 0), (w + .008, h / 2 + .006, .005), mats[0], .001)
-    base.color = (*rnd.choice(BOOK_TONES), 1)
-    block = box('block', (-w, -h / 2 + .001, .005), (w, h / 2 - .001, .0075), paper)
-    rot = Matrix.Translation(at) @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Rotation(math.radians(tilt), 4, 'X')
-    for o in (top, base, block):
-        o.matrix_world = rot @ Matrix.Translation(o.location)
-    return top
-
-
-def page_image():
-    import os
-    import numpy as np
-    from PIL import Image, ImageDraw, ImageFilter
-    path = os.environ.get('PLACE_TMP', '/tmp') + '/written.png'
-    if os.path.exists(path):
-        return path
-    r = random.Random(2)
-    im = Image.new('RGB', (1400, 1000), (178, 154, 112))
-    d = ImageDraw.Draw(im)
-    for side in (0, 1):
-        x0 = 90 + side * 690
-        for k in range(26):
-            y = 90 + k * 32
-            x = x0 + (70 if k in (0, 1, 2) and side == 0 else 0)
-            end = x0 + 540 if k % 9 != 8 else x0 + r.randint(180, 420)
-            while x < end:
-                w = r.randint(14, 58)
-                pts = [(x + i * 4, y + 9 * math.sin(i * 1.9 + r.random()) * (1.5 if r.random() < .12 else .6)) for i in range(w // 4 + 1)]
-                d.line(pts, fill=(52, 34, 22), width=2)
-                x += w + 12
-        if side == 0:
-            d.rectangle([x0, 74, x0 + 56, 160], fill=(120, 30, 22))
-    g = np.random.default_rng(4)
-    a = np.asarray(im.filter(ImageFilter.GaussianBlur(.6))).astype('f4')
-    stain = np.asarray(Image.fromarray((g.random((8, 11)) * 255).astype('u1')).resize((1400, 1000), Image.BICUBIC)).astype('f4')[..., None] / 255
-    a *= .82 + .28 * stain
-    a *= 1 - .45 * np.exp(-((np.arange(1400) - 700) / 45.) ** 2)[None, :, None]
-    Image.fromarray(a.clip(0, 255).astype('u1')).save(path)
-    return path
-
-
 def ladder(side, rung, foot, top):
     d = top - foot
     across = Vector((1, 0, 0)) * .21
@@ -411,15 +223,6 @@ def ladder(side, rung, foot, top):
     for i in range(1, 10):
         p = foot + d * (i / 10)
         tube('rung', [[tuple(p - across), tuple(p + across)]], .015, rung, 2)
-
-
-def recentre(objs, at):
-    bpy.context.view_layer.update()
-    pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
-    mid = Vector(((min(p.x for p in pts) + max(p.x for p in pts)) / 2, (min(p.y for p in pts) + max(p.y for p in pts)) / 2, min(p.z for p in pts)))
-    objs[0].parent.location += Vector(at) - mid
-    bpy.context.view_layer.update()
-    return objs
 
 
 OUTSIDE = dict(hdri='approaching_storm', turn=150, strength=0.05, tint=(.42, .60, 1.0), seen=0.10)

@@ -22,6 +22,7 @@ ap.add_argument('--width', type=int, default=2048)
 ap.add_argument('--samples', type=int, default=32)
 ap.add_argument('--layers', default='warm,sky,mask')
 ap.add_argument('--crop', help='x0,x1,y0,y1 as fractions, y up: render only this part')
+ap.add_argument('--strips', type=int, default=0, help='render in this many upright strips, skipping any already on disk, so that a stopped render can carry on')
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 place = importlib.import_module(a.place)
@@ -120,8 +121,38 @@ warm = [x for x in bpy.data.objects if x.get('warm')]
 vl = sc.view_layers[0]
 
 
+def read_exr(OpenEXR, path):
+    import numpy as np
+    ch = OpenEXR.File(path).channels()
+    if 'RGB' in ch or 'RGBA' in ch:
+        return ch['RGB' if 'RGB' in ch else 'RGBA'].pixels[..., :3].astype('f4')
+    return np.stack([ch[c].pixels for c in 'RGB'], -1).astype('f4')
+
+
 def shoot(name):
     t = time.time()
+    if a.strips:
+        import numpy as np
+        import OpenEXR
+        whole = np.zeros((a.width // 2, a.width, 3), 'f4')
+        pad = 48 / a.width  # the denoiser needs to see past the edge of a strip
+        r.use_border, r.use_crop_to_border = True, True
+        r.border_min_y, r.border_max_y = 0, 1
+        for i in range(a.strips):
+            f = f'{a.out}/{name}-{a.width}-{i}.exr'
+            x0, x1 = max(0, i / a.strips - pad), min(1, (i + 1) / a.strips + pad)
+            if not os.path.exists(f):
+                r.border_min_x, r.border_max_x = x0, x1
+                r.filepath = f'{a.out}/part.exr'
+                bpy.ops.render.render(write_still=True)
+                os.replace(r.filepath, f)
+                print(name, i + 1, 'of', a.strips, round(time.time() - t, 1), 's', flush=True)
+            part = read_exr(OpenEXR, f)
+            lo, hi = round(i / a.strips * a.width), round((i + 1) / a.strips * a.width)
+            at = lo - round(x0 * a.width)
+            whole[:, lo:hi] = part[:, at:at + hi - lo]
+        OpenEXR.File({'compression': OpenEXR.ZIP_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'RGB': OpenEXR.Channel(whole)}).write(f'{a.out}/{name}.exr')
+        return
     r.filepath = f'{a.out}/{name}.exr'
     bpy.ops.render.render(write_still=True)
     print(name, round(time.time() - t, 1), 's', flush=True)

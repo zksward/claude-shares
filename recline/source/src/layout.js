@@ -14,6 +14,19 @@ export const THEMES = {
   night: { label: 'Night', bg: '#15171c', ink: '#c3bcae', soft: '#7b776f' },
 };
 
+// Text colors. `null` follows the page color.
+export const INKS = {
+  auto: { label: 'Match page', ink: null },
+  white: { label: 'White', ink: '#ffffff' },
+  cream: { label: 'Cream', ink: '#efe0c0' },
+  amber: { label: 'Amber', ink: '#f2b566' },
+  black: { label: 'Black', ink: '#0c0b0a' },
+};
+export const inkOf = (s) => INKS[s.ink]?.ink ?? THEMES[s.theme].ink;
+// Below this the surroundings show through enough to need a soft edge around each letter.
+export const seeThrough = (s) => s.opacity < 0.65;
+const luma = (hex) => [1, 3, 5].reduce((sum, i, k) => sum + parseInt(hex.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0);
+
 const measurer = document.createElement('canvas').getContext('2d');
 const widths = new Map();
 const measure = (font, text) => {
@@ -200,23 +213,33 @@ export function pageAt(chapter, offset) {
   return i;
 }
 
-export function paint(ctx, page, x, { theme, font }, footer) {
-  const t = THEMES[theme];
+/** The paper goes down at half strength and the ink at full, so that the alpha channel says which is which: that lets
+ * the page be made see-through without touching the words or pictures (see `pageMaterial` in styles.js). */
+export function paint(ctx, page, x, settings, footer) {
+  const { theme, font } = settings;
+  const own = INKS[settings.ink]?.ink;
+  const t = { ...THEMES[theme], ink: inkOf(settings) };
   ctx.save();
   ctx.translate(x, 0);
+  ctx.clearRect(0, 0, PAGE.w, PAGE.h);
+  ctx.globalAlpha = 0.5;
   ctx.fillStyle = t.bg;
   ctx.fillRect(0, 0, PAGE.w, PAGE.h);
+  ctx.globalAlpha = 1;
+  if (seeThrough(settings)) {
+    ctx.shadowColor = luma(t.ink) > 128 ? 'rgba(0,0,0,.75)' : 'rgba(255,250,238,.75)';
+    ctx.shadowBlur = 9;
+  }
   ctx.fillStyle = t.ink;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   for (const it of page?.items ?? []) {
     if (it.img) {
-      if (theme === 'night') ctx.globalAlpha = 0.8;
       // Line art often has a transparent background that assumes white paper.
       ctx.fillStyle = '#fff';
       ctx.fillRect(it.x, it.y, it.w, it.h);
       ctx.drawImage(it.img, it.x, it.y, it.w, it.h);
-      ctx.globalAlpha = 1;
+      if (theme === 'night') { ctx.fillStyle = 'rgba(21,23,28,.2)'; ctx.fillRect(it.x, it.y, it.w, it.h); }
       ctx.fillStyle = t.ink;
     } else if (it.rule) {
       ctx.fillStyle = t.soft;
@@ -228,7 +251,8 @@ export function paint(ctx, page, x, { theme, font }, footer) {
     }
   }
   if (footer) {
-    ctx.fillStyle = t.soft;
+    ctx.fillStyle = own ?? t.soft;
+    if (own) ctx.globalAlpha = 0.65;
     ctx.font = `400 32px ${FONTS[font].css}`;
     const by = PAGE.h - 84;
     let left = footer.left ?? '';
