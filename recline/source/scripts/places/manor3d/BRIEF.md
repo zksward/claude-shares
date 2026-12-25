@@ -1,13 +1,8 @@
 # The live dark manor: brief for everyone working on it
 
 A drawing room in a great English house at night, for reading in, worn on a **Meta Quest 3** (a phone-class graphics chip).
-Kara, who it is for, wants: **Victorian, cozy, dark, rich, as realistic as possible, enchanting and never scary.** Firelight, velvet, dark carved
+The aim: **Victorian, cozy, dark, rich, as realistic as possible, enchanting and never scary.** Firelight, velvet, dark carved
 wood, gilt, damask, many paintings. Palette: near-black walnut and ebony, deep bottle green, plum, burgundy, navy, old gold, warm candle orange.
-Her reference pictures (look at them, take the feeling and the craft, copy nothing outright): `/mnt/user-data/uploads/`
-`3d72a680-image.png` green gothic lounge · `678645b2-image.png` navy velvet wingbacks, tufted chaise, crystal chandelier, longcase clock, damask ·
-`aeaf85a9-image.png` burgundy tufted tub chairs, carved mantel and portrait, coffered ceiling, sconces · `eabdc233-image.png` gothic hall, scroll sofa ·
-`f1b3f23b-image.png` THE BAR: blue and gold, gothic tracery panels, canopy, winged column, foot rail · `a9f893f5-image.png` carved bar cart ·
-`294bd99e-image.png` tapestry over a console, fringed lamps, tattered armchair · `c24ad7c0-image.png` salon hang on navy damask.
 The site is public: **no names, words, crests or likenesses from any film or book series**, and no copies of those pictures.
 
 ## The room (metres; Blender axes: +Y to the fireplace, +X to the tall windows, Z up)
@@ -16,7 +11,7 @@ Right wall: three windows centred y -2.9, 0.35, 3.6 (half width .98, z .62 to 4.
 Fireplace centre (0, 5.6), black marble, mantel shelf top z 1.745, x ±1.4, front edge y 5.15.
 | Zone | Where |
 | --- | --- |
-| Fireside (keep this arrangement, she loves it) | sofa (-2.05, 3.05) facing +X · two chairs (1.95, 3.45) and (2.0, 2.05) facing the sofa and a little to the fire · low table (0, 2.85) · rug 5.1 x 3.5 at (0, 2.55) |
+| Fireside (keep this arrangement) | sofa (-2.05, 3.05) facing +X · two chairs (1.95, 3.45) and (2.0, 2.05) facing the sofa and a little to the fire · low table (0, 2.85) · rug 5.1 x 3.5 at (0, 2.55) |
 | **Bar** | back left corner, along the left wall: back bar against x -4.7 (depth .45), y -5.2 to -1.7; standing room; counter x -3.45..-2.85, front face to the room (+X), its end near y -1.7 curving back to the wall; canopy above; stools at x -2.4, y -4.3, -3.45, -2.6 |
 | Tall bookcase | left wall, y -1.45 to 0.75, 3.4 high, depth .38 |
 | Salon hang | left wall, y 0.95 to 5.4, z 1.35 to 4.3; console under it at (-4.35, 2.9) |
