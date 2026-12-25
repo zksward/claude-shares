@@ -563,15 +563,6 @@ def build():
             nt.links.new(mix.outputs['Result'], b.inputs['Base Color'])
             b.inputs['Sheen Weight'].default_value = .15
 
-    # -- the grounds: a clipped yew hedge with topiary, black against the sky
-    yew = plain('yew', (.004, .006, .005), 1.0)
-    for a, b_ in (((W + 9, -40, -1), (W + 10, 40, 2.3)), ((-40, F + 9, -1), (40, F + 10, 2.3))):
-        box('hedge', a, b_, yew)
-    g = random.Random(8)
-    for k in range(-6, 7):
-        for x, y in ((W + 9.3, k * 3.1), (k * 3.1, F + 9.3)):
-            q = g.uniform(.8, 1.2)
-            lathe('topiary', [(.62, 0), (.66 * q, 2.2), (.80, 2.6), (.62, 3.3), (.36, 4.0 * q), (.12, 4.6 * q), (0, 4.75 * q)], yew, 18).location = (x, y, 0)
     # What the walls pass back and forth beyond the bounces we trace.
     l = bpy.data.lights.new('fill', 'AREA')
     l.energy, l.color, l.size, l.size_y, l.shape = 26, (1, .56, .28), 7.5, 9, 'RECTANGLE'

@@ -274,10 +274,10 @@ const SNOWY = [
 ];
 
 const REDWOODS = ['In the ring of giants', 'At the foot of a giant', 'Inside the hollow tree', 'On the fallen giant', 'On the path', 'Among the ferns']
-  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, cover: k === 2 ? 1 : 0 }]);
+  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, haze: 0.8, cover: k === 2 ? 1 : 0, lift: k === 2 ? 5 : 0 }]);
 
 const ENCHANTED = ['Beside the still pool', 'Among the old roots', 'In the mushroom ring', 'On the mossy steps', 'Under the hanging moss', 'Where the bluebells begin']
-  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, lamps: 1 }]);
+  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, lamps: 1, lampsFrom: 2, haze: 0.8 }]);
 const COTSWOLDS = ['On the green', 'On the bridge', 'In the lane', 'In the cottage garden', 'By the water', 'Under the willow']
   .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, lamps: 1 }]);
 
@@ -298,15 +298,15 @@ const LONDON = [
 export const PLACES = {
   midnight: { label: 'Midnight library', mood: 'dusk', build: () => midnight('./places/midnight-library') },
   storm: { label: 'Storm window', mood: 'storm', build: () => photoPlace('./places/storm-window') },
-  library: { draft: true, label: 'Castle library', mood: 'storm', build: () => photoPlace('./places/castle-library') },
+  library: { label: 'Castle library', mood: 'storm', build: () => photoPlace('./places/castle-library') },
   hall: { label: 'Great hall', mood: 'dusk', build: () => photoPlace('./places/great-hall') },
   manor: { draft: true, label: 'Dark manor', mood: 'storm', hearth: true, build: () => photoPlace('./places/dark-manor') },
-  cottage: { draft: true, label: 'Witch cottage', mood: 'dusk', hearth: true, build: () => photoPlace('./places/witch-cottage') },
-  chalet: { draft: true, label: 'Ski chalet', mood: 'snow', hearth: true, build: () => photoPlace('./places/ski-chalet') },
-  mossy: { label: 'Enchanted wood', mood: 'dusk', build: () => woods('./places/mossy-wood', MOSSY, { fireflies: 240 }) },
-  redwood: { draft: true, label: 'Redwood grove', mood: 'sunny', build: () => woods('./places/redwood', REDWOODS) },
+  cottage: { label: 'Witch cottage', mood: 'dusk', hearth: true, build: () => photoPlace('./places/witch-cottage') },
+  chalet: { label: 'Ski chalet', mood: 'snow', hearth: true, build: () => photoPlace('./places/ski-chalet') },
+  mossy: { label: 'Mossy wood', mood: 'dusk', build: () => woods('./places/mossy-wood', MOSSY, { fireflies: 240 }) },
+  redwood: { label: 'Redwood grove', mood: 'sunny', build: () => woods('./places/redwood', REDWOODS) },
   enchanted: { draft: true, label: 'Enchanted forest', mood: 'dusk', build: () => woods('./places/enchanted', ENCHANTED, { fireflies: 320 }) },
-  cotswolds: { draft: true, label: 'Cotswold village', mood: 'sunny', build: () => woods('./places/cotswolds', COTSWOLDS) },
+  cotswolds: { label: 'Cotswold village', mood: 'sunny', build: () => woods('./places/cotswolds', COTSWOLDS) },
   darkwood: { label: 'Dark forest', mood: 'fog', build: () => woods('./places/dark-forest', DARK_WOOD) },
   courts: { label: 'Castle courts', mood: 'storm', build: () => woods('./places/castle-courts', COURTS) },
   london: { label: 'London', mood: 'fog', build: () => woods('./places/london', LONDON) },

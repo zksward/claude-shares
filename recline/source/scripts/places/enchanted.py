@@ -246,7 +246,7 @@ def toadstool(cap, gill, stalk, g):
     a = lathe('cap', prof, cap, 26)
     b = lathe('gill', [(r * .96, h - r * .05), (r * .6, h + r * .08), (.012, h + r * .14)], gill, 26)
     c = lathe('stalk', [(.017, 0), (.012, h * .3), (.0095, h * .75), (.012, h + r * .12)], stalk, 14)
-    return [a, b, c]
+    return [a, b, c], [(r * .90, h - r * .065), (r * .6, h + r * .055), (.013, h + r * .115)]  # and where its gills glow
 
 
 def ground():
@@ -402,7 +402,7 @@ def build():
     nt.links.new(rg.outputs[0], mx.inputs['Factor'])
     nt.links.new(mx.outputs['Result'], nt.nodes['Principled BSDF'].inputs['Base Color'])
     gill, stalk = plain('gill', (.70, .58, .42), .7), plain('stalk', (.72, .64, .50), .75)
-    lit = plain('lit gill', (.3, .2, .1), .7, emit=(1, .60, .24), strength=1.1)
+    lit = plain('lit gill', (.3, .2, .1), .7, emit=(1, .60, .24), strength=.45)
     places = [(7.8 + 1.45 * math.cos(t) + g.normal(0, .06), .6 + 1.45 * math.sin(t) + g.normal(0, .06)) for t in np.arange(0, 6.28, .30)]
     while len(places) < 95:
         o = OAKS[g.integers(6)]
@@ -414,8 +414,8 @@ def build():
         cap = capr if i % 3 == 0 else caph
         for _ in range(1 if i < 21 else g.integers(2, 6)):
             px, py, s = x + g.normal(0, .06), y + g.normal(0, .06), g.uniform(1.5, 2.7) if i < 21 else g.uniform(.6, 1.7)
-            obs = toadstool(cap, gill, stalk, g)
-            glow = lathe('glow', [(.05, .10), (.02, .115)], lit, 16)
+            obs, under = toadstool(cap, gill, stalk, g)
+            glow = lathe('glow', under, lit, 26)
             glow['lamp'] = True
             tilt = (g.normal(0, .12), g.normal(0, .12), g.uniform(0, 6))
             for o in obs + [glow]:
