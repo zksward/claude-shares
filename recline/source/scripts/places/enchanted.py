@@ -418,7 +418,7 @@ def build():
         f = lathe('light', [(0, .165), (.008, .14), (.011, .122), (0, .112)], flame_, 12)
         f.location, f['lamp'] = (x, y, z), True
         l = bpy.data.lights.new('lamp', 'POINT')
-        l.energy, l.color, l.shadow_soft_size = 22, (1, .56, .24), .03
+        l.energy, l.color, l.shadow_soft_size = 5, (1, .56, .24), .03
         o = link(bpy.data.objects.new('lamp', l))
         o.location, o['lamp'] = (x, y, z + .14), True
 
