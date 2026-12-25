@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "sample": "node scripts/make-sample.mjs",
     "thumbs": "node scripts/thumbs.mjs",
-    "test": "node test/quest.mjs"
+    "test": "node test/quest.mjs && node test/places.mjs"
   },
   "keywords": [],
   "author": "",

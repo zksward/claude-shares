@@ -7,4 +7,4 @@ rm -rf "$out/assets" "$out/source"
 mkdir -p "$out/source"
 cp -r dist/. "$out/"
 rm -f "$out"/assets/*.woff
-tar --exclude=node_modules --exclude=dist --exclude=.git --exclude=public/sample.json -cf - . | tar -xf - -C "$out/source"
+tar --exclude=node_modules --exclude=dist --exclude=.git --exclude=public/sample.json --exclude=public/places --exclude=__pycache__ -cf - . | tar -xf - -C "$out/source"

@@ -4,6 +4,8 @@ import { PAGE, FONTS, THEMES } from './layout.js';
 import { BookView } from './book-view.js';
 import { Panel, roundedPlane, canvasTexture } from './panel.js';
 import { makePlaces, PLACES } from './places.js';
+import { EYE } from './photo-place.js';
+import * as ambience from './ambience.js';
 import { STYLES, isSpread } from './styles.js';
 
 const thumbs = {};
@@ -77,6 +79,7 @@ export class Reader {
 
     this.applyLook();
     addEventListener('resize', () => this.resize());
+    addEventListener('visibilitychange', () => this.listen());
     this.resize();
     renderer.setAnimationLoop((t, frame) => this.tick(t, frame));
   }
@@ -87,6 +90,7 @@ export class Reader {
     this.sheets.forEach((s) => { s.key = null; });
     this.bookSerial = (this.bookSerial ?? 0) + 1;
     this.view = new BookView(book, this.settings, pos);
+    this.resting = false;
     this.setMode(null);
     await this.refresh();
   }
@@ -178,6 +182,7 @@ export class Reader {
     this.handleHit.position.copy(this.handle.position);
     this.desk.scale.setScalar(s.scale * style.scale);
     this.places.set(this.passthrough ? null : s.place);
+    this.listen();
     this.clearFloor();
     this.scene.background = this.passthrough ? null : NIGHT;
   }
@@ -303,6 +308,9 @@ export class Reader {
         { id: 'far', label: 'Farther', act: () => this.setDistance(s.distance + 0.2) },
       ]);
     } else if (this.mode === 'places') {
+      if (PLACES[s.place].sound && !this.passthrough) {
+        out.push({ id: 'sound', label: s.sound ? 'Sound on' : 'Sound off', on: s.sound, size: 34, x: w - m - 84 - 250, y: 30, w: 230, h: 80, act: () => this.set({ sound: !s.sound }) });
+      }
       const all = Object.entries(PLACES);
       const per = 6;
       if (this.passthrough) label('You’re reading in your own room. These are for VR.');
@@ -357,6 +365,10 @@ export class Reader {
     }
     this.desk.position.copy(this.headPos()).addScaledVector(fwd, this.settings.distance);
     this.face(up);
+    // Which way a rendered room should face: ahead, or towards the feet of someone lying on their back.
+    const ahead = Math.abs(fwd.y) < 0.8 ? fwd : up.clone().multiplyScalar(-Math.sign(fwd.y));
+    const { x, y, z } = this.headPos();
+    this.seat = { x, y, z, turn: Math.atan2(-ahead.x, -ahead.z) };
     this.clearFloor();
     this.dirty = true;
   }
@@ -369,7 +381,16 @@ export class Reader {
     for (const [cx, cy] of [[-x, PAGE_H / 2], [x, PAGE_H / 2], [-x, -PAGE_H / 2 - 0.2], [x, -PAGE_H / 2 - 0.2]]) {
       low = Math.min(low, this.desk.localToWorld(new THREE.Vector3(cx, cy, 0)).y);
     }
-    this.places.group.position.y = Math.min(0, low - 0.1);
+    const { group } = this.places;
+    if (this.places.seated) {
+      if (this.seat) {
+        group.position.set(this.seat.x, this.seat.y - EYE, this.seat.z);
+        group.rotation.y = this.seat.turn;
+      }
+      return;
+    }
+    group.position.set(0, Math.min(0, low - 0.1), 0);
+    group.rotation.y = 0;
   }
 
   face(up) {
@@ -584,6 +605,17 @@ export class Reader {
 
   // ---- Loop and sessions ------------------------------------------------------------------
 
+  /** The book has been put away: stop drawing and stop the weather. */
+  rest() {
+    this.resting = true;
+    this.listen();
+  }
+
+  listen() {
+    const away = this.resting || (document.hidden && !this.session);
+    ambience.storm(!away && this.settings.sound && !this.passthrough && !!PLACES[this.settings.place].sound);
+  }
+
   tick(time, frame) {
     const dt = Math.min(0.05, (time - (this.lastTime ?? time)) / 1000);
     this.lastTime = time;
@@ -602,7 +634,7 @@ export class Reader {
     if (this.body?.update?.(dt)) this.dirty = true;
     if (!this.session && this.needsPlacing) { this.needsPlacing = false; this.recenter(); }
     // On a monitor, only draw when something changed.
-    if (!this.session && !this.dirty) return;
+    if (!this.session && !this.dirty && (this.resting || !this.places.seated)) return; // a rendered room is always moving
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
   }

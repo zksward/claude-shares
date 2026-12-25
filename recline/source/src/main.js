@@ -144,6 +144,7 @@ async function openBook(id) {
 }
 
 async function closeBook() {
+  reader?.rest();
   await flush();
   $('stage').hidden = $('hud').hidden = true;
   $('library').hidden = false;

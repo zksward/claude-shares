@@ -4,6 +4,7 @@
 // chosen. The reader sits at the origin with the floor at y = 0 and faces -z; leave about 4 m clear in front for the
 // Screen style. Then run `npm run thumbs` to make its gallery picture.
 import * as THREE from 'three';
+import { photoPlace } from './photo-place.js';
 
 const NOISE = /* glsl */`
 varying vec3 vDir;
@@ -256,6 +257,8 @@ function study() {
 }
 
 export const PLACES = {
+  storm: { label: 'Storm window', sound: true, build: () => photoPlace('./places/storm-window') },
+  // library: { label: 'Castle library', build: () => photoPlace('./places/castle-library') },
   dusk: { label: 'Dusk lake', build: () => new THREE.Group().add(lake(DUSK), deck()) },
   morning: { label: 'Morning lake', build: () => new THREE.Group().add(lake(MORNING), deck(1, [168, 140, 112])) },
   study: { label: 'Study', build: study },
@@ -266,10 +269,15 @@ export const PLACES = {
 export function makePlaces() {
   const group = new THREE.Group();
   const built = new Map();
+  let now = null;
   return {
     group,
+    /** The rendered rooms are pictured from one seat, so the reader has to be put in it. */
+    get seated() { return !!built.get(now)?.userData.photo; },
+    get current() { return built.get(now); },
     /** @param {string|null} name null shows nothing, for passthrough */
     set(name) {
+      now = name;
       if (name && !built.has(name)) {
         const place = PLACES[name].build();
         built.set(name, place);

@@ -44,7 +44,7 @@ const KEY = 'recline-settings';
 
 export const DEFAULTS = {
   style: 'page',  font: 'serif', size: 52, leading: 1.5, justify: false, spread: false,
-  theme: 'sepia', brightness: 0.85, distance: 1.5, scale: 1, place: 'dusk',
+  theme: 'sepia', brightness: 0.85, distance: 1.5, scale: 1, place: 'dusk', sound: true,
 };
 export function loadSettings() {
   let s = { ...DEFAULTS };

@@ -11,9 +11,11 @@ await page.waitForFunction(() => window.__app().reader?.body);
 await page.waitForTimeout(500);
 const shots = [];
 for (const id of await page.evaluate(() => window.__app().places)) {
-  const url = await page.evaluate((name) => {
+  const url = await page.evaluate(async (name) => {
     const { reader: r } = window.__app();
     r.places.set(name);
+    await r.places.current.userData.ready;
+    r.places.group.position.set(0, r.places.seated ? r.camera.position.y - 1.25 : 0, 0);
     r.desk.visible = false;
     r.camera.rotation.set(0.06, 0, 0);
     r.camera.fov = 58;
