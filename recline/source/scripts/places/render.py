@@ -141,6 +141,9 @@ def portal():
 
 portals = portal()
 warm = [x for x in bpy.data.objects if x.get('warm')]
+day = [x for x in bpy.data.objects if x.get('day')]  # daylight that bounces further than we trace: only in the sky layer
+for x in day:
+    x.hide_render = True
 vl = sc.view_layers[0]
 
 
@@ -208,7 +211,11 @@ if 'sky' in layers:
         x.hide_render = True
     for p in portals:
         p.hide_render = False
+    for x in day:
+        x.hide_render = False
     shoot('sky')
+    for x in day:
+        x.hide_render = True
 if 'sun' in layers:
     # White sunlight alone; the reader colors it to suit the mood.
     gain.inputs[1].default_value = 0

@@ -469,13 +469,19 @@ def build():
     lo.location = (0, 0, H - .32)
     lo.visible_camera = lo.visible_glossy = False
     lo['warm'] = True
+    l = bpy.data.lights.new('dayfill', 'AREA')
+    l.energy, l.color, l.size, l.size_y, l.shape = 1.1, OUTSIDE['tint'], 5, 5, 'RECTANGLE'
+    lo = link(bpy.data.objects.new('dayfill', l))
+    lo.location = (0, 0, H - .32)
+    lo.visible_camera = lo.visible_glossy = False
+    lo['day'] = True
     for p, w in flames:
         flame(p, w)
     return sc
 
 
 OUTSIDE = dict(hdri='approaching_storm', turn=60, strength=.05, tint=(.40, .56, 1.0))
-LIGHT = dict(warm=.62, ambient=.9, flash=0, day=1.9, tune=dict(sunny=dict(warm=.4, sky=1.5)))
+LIGHT = dict(warm=.62, ambient=.9, flash=0, day=1.9, tune=dict(sunny=dict(warm=.4, sky=1.2)))
 SUN = dict(turn=28, height=36)
 SEATS = [
     (0, 0, 1.2, 0, 'Middle of the room'),
