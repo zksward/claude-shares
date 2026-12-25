@@ -628,7 +628,7 @@ def cottage(M, x, y, turn, seed, W=9.0, D=5.6, eave=2.9, pitch=52, bays=(-2.6, 2
     return T
 
 
-def stones(M, g):
+def stones(M, g, square=7):
     out = []
     for k in range(12):
         n = 5
@@ -642,7 +642,7 @@ def stones(M, g):
                 F.append(grid_faces(n, n) + len(V) * n * n)
                 V.append(P)
         P = np.concatenate(V)
-        P = P / (np.abs(P) ** 7).sum(1)[:, None] ** (1 / 7)
+        P = P / (np.abs(P) ** square).sum(1)[:, None] ** (1 / square)
         P = P + .09 * np.stack([noise(P[:, 1] * 1.3 + i * 5 + k, P[:, 2] * 1.3 + P[:, 0], k * 3 + i) for i in range(3)], -1)
         me = quads('stone', P * .5, np.concatenate(F), M.rubble).data
         out.append(me)

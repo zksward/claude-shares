@@ -10,7 +10,7 @@ from kit import ASSETS, _img, link, model
 # ---- noise -------------------------------------------------------------------------------
 
 def _hash(i, j, seed):
-    n = (i.astype('i8') * 374761393 + j.astype('i8') * 668265263 + seed * 1442695040888963407 % 2147483647) & 0x7fffffff
+    n = (i.astype('i8') * 374761393 + j.astype('i8') * 668265263 + int(seed) * 1442695040888963407 % 2147483647) & 0x7fffffff
     n = ((n ^ (n >> 13)) * 1274126177) & 0x7fffffff
     return ((n ^ (n >> 16)) & 0xffff) / 65535.0 * 2 - 1
 
@@ -126,7 +126,7 @@ def trunk(name, R, H, mat, seed=0, detail=1.0, flare=.5, hollow=None, top=None, 
     return out
 
 
-def bark(name, tint=(1.42, .90, .66), moss=.5, value=1.0, char=0.0, flat=False):
+def bark(name, tint=(1.42, .90, .66), moss=.5, value=1.0, char=0.0, flat=False, tex='japanese_cedar_bark', repeat=(.62, 1.24), green=(.085, .108, .030)):
     """Fibrous cedar bark, colored by the shape under it: dark in the furrows, weathered on the ridges, mossy low down and on top."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -135,9 +135,9 @@ def bark(name, tint=(1.42, .90, .66), moss=.5, value=1.0, char=0.0, flat=False):
     bsdf = nt.nodes['Principled BSDF']
     uv = N('ShaderNodeTexCoord')
     mp = N('ShaderNodeMapping')
-    mp.inputs['Scale'].default_value = (1 / .62, 1 / 1.24, 1)
+    mp.inputs['Scale'].default_value = (1 / repeat[0], 1 / repeat[1], 1)
     L(uv.outputs['UV'], mp.inputs['Vector'])
-    d = f'{ASSETS}/tex/japanese_cedar_bark/'
+    d = f'{ASSETS}/tex/{tex}/'
     col, nor = _img(nt, d + 'diff.jpg'), _img(nt, d + 'disp.jpg', True)
     for n in (col, nor):
         L(mp.outputs[0], n.inputs[0])
@@ -202,7 +202,7 @@ def bark(name, tint=(1.42, .90, .66), moss=.5, value=1.0, char=0.0, flat=False):
         fine.inputs['Scale'].default_value = 85
         fine.inputs['Detail'].default_value = 4
         L(geo.outputs['Position'], fine.inputs['Vector'])
-        green = mixer('MIX', ranged(fine.outputs[0], .3, .7), (.016, .026, .007), (.085, .108, .030))
+        green = mixer('MIX', ranged(fine.outputs[0], .3, .7), tuple(c * .22 for c in green), green)
         c = mixer('MIX', math_('MULTIPLY', amount, ranged(sep.outputs['Red'], .1, .8, .55, 1)), c, green)
         height = math_('ADD', nor.outputs['Color'], math_('MULTIPLY', math_('MULTIPLY', fine.outputs[0], amount), 1.5))
     else:
