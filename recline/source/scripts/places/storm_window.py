@@ -4,7 +4,7 @@ import os
 import random
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from kit import *
 
@@ -62,8 +62,8 @@ def rug_image(path):
         rosette(cx + math.cos(t) * 140, cy + math.sin(t) * 215, 40, navy, gold, cream, 7)
     rosette(cx, cy, 95, gold, cream, rust, 10)
     # Fill the field and border with small sprigs, none quite alike.
-    for _ in range(1500):
-        x, y = r.uniform(40, W - 40), r.uniform(40, Hh - 40)
+    for _ in range(420):
+        x, y = r.uniform(216, W / 2 - 8), r.uniform(216, Hh / 2 - 8)
         base = im.getpixel((int(x), int(y)))
         if base not in (red, navy, rust):
             continue
@@ -79,12 +79,27 @@ def rug_image(path):
             o = t + i * .16 + (1.2 if i % 2 else -1.2)
             lx, ly = px + math.cos(o) * 6, py + math.sin(o) * 6
             d.ellipse([lx - 4, ly - 3, lx + 4, ly + 3], fill=c)
+    def scroll(x, y, t, q, col):  # a spiralling stem with buds, the backbone of the pattern
+        pts = [(x + math.cos(t + i * .23) * q * (1 - i / 30), y + math.sin(t + i * .23) * q * (1 - i / 30)) for i in range(28)]
+        d.line(pts, fill=col, width=4)
+        for i in range(2, 28, 4):
+            d.ellipse([pts[i][0] - 6, pts[i][1] - 6, pts[i][0] + 6, pts[i][1] + 6], fill=cream if i % 8 == 2 else gold)
+    for i in range(7):
+        scroll(270 + i * 47, 262 + (i % 2) * 40, i * 2.1, 44, gold if i % 2 else navy)
+        scroll(262 + (i % 2) * 40, 300 + i * 88, i * 1.7, 46, navy if i % 2 else gold)
+    for i in range(26):
+        for q in (170, 14):
+            d.ellipse([q, 40 + i * 36, q + 9, 49 + i * 36], fill=navy if q > 100 else gold)
+            d.ellipse([40 + i * 24, q, 49 + i * 24, q + 9], fill=navy if q > 100 else gold)
+    quarter = im.crop((0, 0, W // 2, Hh // 2))
+    im.paste(quarter.transpose(Image.FLIP_LEFT_RIGHT), (W // 2, 0))
+    im.paste(im.crop((0, 0, W, Hh // 2)).transpose(Image.FLIP_TOP_BOTTOM), (0, Hh // 2))
     a = np.asarray(im.filter(ImageFilter.GaussianBlur(1.1))).astype('f4')
     g = np.random.default_rng(1)
     # Hand-knotted lines are never straight, and dyes shift from one batch of wool to the next.
     yy, xx = np.mgrid[0:Hh, 0:W]
-    xx = xx + 5 * np.sin(yy / 97) + 3 * np.sin(yy / 31 + xx / 200)
-    yy = yy + 5 * np.sin(xx / 113 + 1) + 3 * np.sin(xx / 37)
+    xx = xx + 2.5 * np.sin(yy / 97) + np.sin(yy / 31 + xx / 200)
+    yy = yy + 2.5 * np.sin(xx / 113 + 1) + np.sin(xx / 37)
     a = a[yy.astype(int).clip(0, Hh - 1), xx.astype(int).clip(0, W - 1)]
     a *= (1 + .16 * np.sin(np.arange(Hh) / 71 + 2 * np.sin(np.arange(Hh) / 190)))[:, None, None]
     a = a * .80 + a.mean(-1, keepdims=True) * .20
@@ -97,22 +112,23 @@ def rug_image(path):
 def build():
     sc = reset()
     tmp = os.environ.get('PLACE_TMP', '/tmp')
-    wood = dict(size=1.15, value=0.42, sat=0.72, vary=0.22, rough=0.10, bump=0.35, coat=0.12, hue=0.505)
-    oak_h = scanned('oak_h', 'dark_wood', **wood)
-    oak_v = {'y': scanned('oak_vy', 'dark_wood', grain='y', **wood), 'x': scanned('oak_vx', 'dark_wood', grain='x', **wood)}
+    wood = dict(size=.95, value=0.150, sat=0.95, vary=0.16, rough=0.16, bump=0.25, coat=0.04, hue=0.482)
+    oak_h = scanned('oak_h', 'oak_h', **wood)
+    oak_v = {'y': scanned('oak_vy', 'oak_h', grain='y', **wood), 'x': scanned('oak_vx', 'oak_h', grain='x', **wood)}
     beam = scanned('beam', 'dark_wood', size=1.6, value=0.26, sat=0.6, rough=0.3, bump=0.9, vary=0.2)
     stone = scanned('stone', 'plastered_wall_04', size=0.9, tint=(.60, .56, .49), rough=0.25, bump=0.8, vary=0.12)
     plaster = scanned('plaster', 'plastered_wall_04', size=2.2, tint=(.78, .66, .50), rough=0.2, bump=0.5)
     floor = scanned('floor', 'herringbone_parquet', size=1.5, value=0.36, sat=0.9, rough=0.02, bump=0.5, coat=0.10)
-    velvet = scanned('velvet', 'velour_velvet', size=0.5, tint=(.075, .150, .115), sat=0.0, value=0.7, rough=0.2, bump=0.4, box=False)
+    velvet = scanned('velvet', 'velour_velvet', size=0.5, tint=(.075, .120, .100), sat=0.0, value=0.7, rough=0.2, bump=0.4, box=False)
     velvet.node_tree.nodes['Principled BSDF'].inputs['Sheen Weight'].default_value = 0.10
     velvet.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = .12
-    seat = scanned('seat', 'velour_velvet', size=0.5, sat=0.9, value=0.16, rough=0.2, bump=0.5)
-    seat.node_tree.nodes['Principled BSDF'].inputs['Sheen Weight'].default_value = 0.35
+    seat = scanned('seat', 'velour_velvet', size=0.5, sat=0.95, value=0.22, rough=0.2, bump=0.5)
+    seat.node_tree.nodes['Principled BSDF'].inputs['Sheen Weight'].default_value = 0.04
     pillow = scanned('pillow', 'quatrefoil_jacquard_fabric', size=.35, tint=(.75, .55, .30), sat=.35, value=.75, rough=.1, bump=1.0)
     lead = plain('lead', (.010, .010, .011), 0.7)
     lead.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = .08
-    wet = scanned('wet', 'castle_brick_02_white', size=1.1, tint=(.016, .017, .018), sat=.3, rough=-.1, bump=.8)
+    wet = scanned('wet', 'castle_brick_02_white', size=1.1, tint=(.008, .009, .010), sat=.3, rough=.3, bump=.8)
+    wet.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = .05
     brass = plain('brass', (.62, .42, .17), 0.30, 1.0)
     iron = plain('iron', (.03, .03, .032), 0.5, 0.9)
 
@@ -272,19 +288,35 @@ def build():
     for i in range(6):
         panel(Vector((-WX, F - .02, 0)), Vector((1, 0, 0)), Vector((0, -1, 0)), .05 + i * (2 * WX - .1) / 6, .05 + (i + 1) * (2 * WX - .1) / 6, .12, .40, 'y')
     box('seattop', (-WX, F - .06, WZ0 - .06), (WX, F + DEEP - .15, WZ0 - .02), oak_h, .012)
-    cu = box('cushion', (-WX + .04, F - .045, WZ0 - .02), (WX - .04, F + DEEP - .2, WZ0 + .085), seat)
-    b = cu.modifiers.new('b', 'BEVEL')
-    b.width, b.segments, b.limit_method = .038, 5, 'NONE'
-    ss = cu.modifiers.new('s', 'SUBSURF')
-    ss.subdivision_type = 'SIMPLE'
-    ss.levels = ss.render_levels = 4
+    box('ledge', (-WX, F + DEEP - .275, WZ0 - .03), (WX, F + DEEP - .15, WZ0 + .105), oak_h, .008)
     tx = bpy.data.textures.new('lump', 'CLOUDS')
-    tx.noise_scale = .35
-    ds = cu.modifiers.new('d', 'DISPLACE')
-    ds.texture, ds.strength, ds.mid_level, ds.texture_coords = tx, .022, .5, 'GLOBAL'
-    cu.data.polygons.foreach_set('use_smooth', [True] * len(cu.data.polygons))
+    tx.noise_scale = .30
+    for i in range(3):
+        x0, x1 = -WX + .02 + i * (2 * WX - .04) / 3 + .006, -WX + .02 + (i + 1) * (2 * WX - .04) / 3 - .006
+        y0, y1, z0, z1 = F - .05, F + DEEP - .285, WZ0 - .02, WZ0 + .085
+        cu = box('cushion', (x0, y0, z0), (x1, y1, z1), seat)
+        b = cu.modifiers.new('b', 'BEVEL')
+        b.width, b.segments, b.limit_method = .030, 5, 'NONE'
+        ss = cu.modifiers.new('s', 'SUBSURF')
+        ss.subdivision_type = 'SIMPLE'
+        ss.levels = ss.render_levels = 5
+        ds = cu.modifiers.new('d', 'DISPLACE')
+        ds.texture, ds.strength, ds.mid_level, ds.texture_coords = tx, .030, .5, 'GLOBAL'
+        cu.data.polygons.foreach_set('use_smooth', [True] * len(cu.data.polygons))
+        for z in (z0 + .012, z1 - .012):
+            q = .008
+            loop = [(x0 + q, y0 + q, z), (x1 - q, y0 + q, z), (x1 - q, y1 - q, z), (x0 + q, y1 - q, z)]
+            c = bpy.data.curves.new('piping', 'CURVE')
+            c.dimensions, c.bevel_depth, c.bevel_resolution = '3D', .0055, 2
+            sp = c.splines.new('POLY')
+            sp.points.add(3)
+            for p, w_ in zip(sp.points, loop):
+                p.co = (*w_, 1)
+            sp.use_cyclic_u = True
+            c.materials.append(pillow)
+            link(bpy.data.objects.new('piping', c))
     for px, turn in ((-1.72, 38), (1.70, -140)):
-        for o in model('throw_pillows_01', (px, F + .20, WZ0 + .075), turn, .78):
+        for o in model('throw_pillows_01', (px, F + .16, WZ0 + .075), turn, .78):
             o.data = o.data.copy()
             o.data.materials.clear()
             o.data.materials.append(pillow)
@@ -295,7 +327,12 @@ def build():
         drape('curtain', xs[0], xs[1], F - .17, .012, 2.665, velvet, 5, .075, seed=3 + s)
     pole = lathe('pole', [(.016, -2.95), (.016, 2.95)], brass, 20)
     pole.rotation_euler = (0, math.pi / 2, 0)
-    pole.location = (0, F - .16, 2.70)
+    pole.location = (0, F - .17, 2.715)
+    for s in (-1, 1):
+        for i in range(8):
+            bpy.ops.mesh.primitive_torus_add(major_radius=.028, minor_radius=.0035, location=(s * (WX - .06 + i * .125), F - .17, 2.703), rotation=(0, math.pi / 2, rnd.uniform(-.25, .25)))
+            bpy.context.object.data.materials.append(brass)
+        lathe('finial', [(0, 0), (.02, .004), (.022, .02), (.014, .03), (.032, .055), (.030, .08), (.012, .10), (0, .11)], brass).matrix_world = Matrix.Translation((s * 2.95, F - .17, 2.715)) @ Matrix.Rotation(s * math.pi / 2, 4, 'Y')
 
     # -- bookcase along the left wall
     mats = book_materials()
@@ -330,7 +367,6 @@ def build():
     top = max((o.matrix_world @ Vector(c)).z for o in t for c in o.bound_box)
     for y, nme, z in ((-1.0, 'fancy_picture_frame_01', 1.58), (1.55, 'fancy_picture_frame_02', 1.62)):
         model(nme, (R - .05, y, z), -90, 1.15)
-    model('fancy_picture_frame_02', (-1.7, B + .05, 1.6), 180, 1.0)
 
     # -- on the round table: candelabra, tea, books, spectacles
     tx_, ty_ = 1.86, 1.86
@@ -356,25 +392,32 @@ def build():
     c = recentre(model('wooden_candlestick', (0, 0, 0), 0, 1.15), (-2.06, 1.02, sz))
     flames += [(p, 2.0) for p in wicks(c)[:1]]
     for x, s_ in ((-1.02, 1.0), (1.16, .9)):
-        c = recentre(model('wooden_candlestick', (0, 0, 0), 40 * s_, s_), (x, F + DEEP - .235, WZ0 + .075))
+        c = recentre(model('wooden_candlestick', (0, 0, 0), 40 * s_, s_), (x, F + DEEP - .215, WZ0 + .105))
         flames += [(p, 1.7) for p in wicks(c)[:1]]
     c = recentre(model('brass_candleholders', (0, 0, 0), 180, .8, only=[1]), (.55, B + .40, 2.36))
     flames += [(p, 2.0) for p in wicks(c)]
     model('marble_bust_01', (1.1, B + .42, 2.36), 170, .8)
-    flat_stack((.98, 3.33, WZ0 + .08), [(.04, .24, .17), (.03, .22, .15)], mats, rnd, 30)
+    flat_stack((.98, 3.26, WZ0 + .09), [(.04, .24, .17), (.03, .22, .15)], mats, rnd, 30)
+    # A chest under the pictures at the back, with its own candelabrum.
+    against(model('GothicCommode_01', (0, 0, 0), 180, 1.0), -1.75, B + .05)
+    bpy.context.view_layer.update()
+    top = max((o.matrix_world @ Vector(q)).z for o in bpy.data.objects if o.parent and o.parent.name.startswith('GothicCommode') for q in o.bound_box)
+    c = recentre(model('brass_candleholders', (0, 0, 0), 175, 1.05, only=[1]), (-1.30, B + .36, top))
+    recentre(model('mantel_clock_01', (0, 0, 0), 180, 1.0), (-1.75, B + .24, top))
+    flames += [(p, 3.0) for p in wicks(c)]
+    flat_stack((-2.18, B + .32, top), [(.05, .28, .2), (.045, .25, .18), (.03, .22, .15)], mats, rnd, 170)
     for p, w in flames:
         flame(p, w)
-
-    # A fire burning in the next room, through the doorway behind the reader: warm fill from the back.
-    l = bpy.data.lights.new('hearth', 'AREA')
-    l.energy, l.color, l.size, l.size_y, l.shape = 11, (1, .47, .17), 2.0, 1.2, 'RECTANGLE'
-    lo = link(bpy.data.objects.new('hearth', l))
-    lo.location, lo.rotation_euler = (-2.0, B + .15, .85), (math.radians(68), 0, math.radians(-25))
+    # What so much panelling and plaster passes back and forth beyond the bounces we trace: a faint, shadowless warmth.
+    l = bpy.data.lights.new('fill', 'AREA')
+    l.energy, l.color, l.size, l.size_y, l.shape = 5, (1, .55, .27), 5.0, 4.6, 'RECTANGLE'
+    lo = link(bpy.data.objects.new('fill', l))
+    lo.location = (0, .1, H - .25)
     lo.visible_camera = lo.visible_glossy = False
     lo['warm'] = True
 
     # -- rug
-    path = tmp + '/rug3.jpg'
+    path = tmp + '/rug4.jpg'
     if not os.path.exists(path):
         rug_image(path)
     m = scanned('rugm', 'velour_velvet', size=.4, box=False, bump=.8, rough=.3)
@@ -389,14 +432,25 @@ def build():
     so = ru.modifiers.new('s', 'SOLIDIFY')
     so.thickness = .008
     ru.location = (0, 1.15, 0)
+    wool = plain('fringe', (.42, .35, .25), .95)
+    vf, ff = [], []
+    for s_ in (-1, 1):
+        for i in range(230):
+            y = 1.15 - 1.165 + i * 2.33 / 229
+            pts = [(1.70 + .017 * k, y + rnd.uniform(-.004, .004) * k, .010 - .0022 * k) for k in range(5)]
+            for (xa, ya, za), (xb, yb, zb) in zip(pts, pts[1:]):
+                k = len(vf)
+                vf += [(s_ * xa, ya - .0028, za), (s_ * xa, ya + .0028, za), (s_ * xb, yb + .0024, zb), (s_ * xb, yb - .0024, zb)]
+                ff.append((k, k + 1, k + 2, k + 3))
+    mesh('fringe', vf, ff, wool)
     return sc
 
 
-def against(objs, x, y):
-    """Stand a model on the floor at x with its back on the plane y."""
+def against(objs, x, y, z=0):
+    """Stand a model at height z, centred on x, with its back on the plane y."""
     bpy.context.view_layer.update()
     pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
-    objs[0].parent.location += Vector((x - (min(p.x for p in pts) + max(p.x for p in pts)) / 2, y - min(p.y for p in pts), -min(p.z for p in pts)))
+    objs[0].parent.location += Vector((x - (min(p.x for p in pts) + max(p.x for p in pts)) / 2, y - min(p.y for p in pts), z - min(p.z for p in pts)))
     return objs
 
 
@@ -412,4 +466,13 @@ def recentre(objs, at):
 
 OUTSIDE = dict(hdri='approaching_storm', turn=222, strength=0.10, tint=(.42, .60, 1.0))
 PANE = dict(y=F + DEEP - .10, half=WX, light=2 * WX / 6, inset=.055, low=WZ0 + .07, transom=1.98, high=1.98 + .05)
-LIGHT = dict(warm=.85, ambient=.75, flash=7)
+LIGHT = dict(warm=.85, ambient=.55, flash=7)
+SUN = dict(turn=24, height=30)  # where the sun stands in the bright moods: degrees right of straight ahead, and up
+SEATS = [
+    (0, 0, 1.25, 0, 'Middle of the room'),
+    (-1.22, 3.05, 1.28, 62, 'On the window seat'),
+    (0, 1.55, .85, 0, 'On the rug by the window'),
+    (-1.55, 1.75, 1.18, 40, 'In the armchair'),
+    (-2.15, -1.0, 1.25, 28, 'Beside the bookcase'),
+    (1.75, -1.75, 1.3, -24, 'Back corner, by the candles'),
+]

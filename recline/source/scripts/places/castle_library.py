@@ -225,5 +225,15 @@ def ladder(side, rung, foot, top):
         tube('rung', [[tuple(p - across), tuple(p + across)]], .015, rung, 2)
 
 
-OUTSIDE = dict(hdri='approaching_storm', turn=150, strength=0.05, tint=(.42, .60, 1.0), seen=0.10)
+OUTSIDE = dict(hdri='approaching_storm', turn=150, strength=0.05, tint=(.42, .60, 1.0))
 LIGHT = dict(warm=.85, ambient=.8, flash=0)
+SUN = dict(turn=-68, height=34)  # where the sun stands in the bright moods: degrees right of straight ahead, and up
+SEATS = [
+    (0, 0, 1.25, 0, 'Middle of the aisle'),
+    (.84, 3.9, 1.2, -32, 'At the long table'),
+    (-3.25, 2.55, 1.25, -90, 'Left alcove, facing its window'),
+    (3.1, 7.95, 1.25, 90, 'Right alcove, facing its window'),
+    (0, 11.6, 1.25, 0, 'Under the great window'),
+    (0, 15.6, 1.25, 180, 'Looking back from the far end'),
+    (.9, -4.3, 1.55, -8, 'By the door'),
+]

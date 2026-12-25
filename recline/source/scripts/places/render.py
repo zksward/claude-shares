@@ -3,7 +3,7 @@
     python render.py storm_window OUTDIR --width 2048 --samples 32 [--view]
 
 Layers: warm.exr (candles and lamps), sky.exr (light from outside), mask.exr (glass), depth.exr (metres from the eye).
---view also renders nothing extra but prints timings. `pack.py` turns the layers into web files.
+`pack.py` turns the layers into web files.
 """
 import argparse
 import importlib
@@ -23,6 +23,8 @@ ap.add_argument('--samples', type=int, default=32)
 ap.add_argument('--layers', default='warm,sky,mask')
 ap.add_argument('--crop', help='x0,x1,y0,y1 as fractions, y up: render only this part')
 ap.add_argument('--strips', type=int, default=0, help='render in this many upright strips, skipping any already on disk, so that a stopped render can carry on')
+ap.add_argument('--seats', help='which of the place\'s SEATS to render, as 0,1,4 or all; each goes to its own folder OUT/s0, OUT/s1 ...')
+ap.add_argument('--gpu', action='store_true', help='render on the graphics card')
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 place = importlib.import_module(a.place)
@@ -38,6 +40,9 @@ eye = bpy.data.objects.new('eye', cam)
 sc.collection.objects.link(eye)
 eye.location = place.EYE
 eye.rotation_euler = (math.pi / 2, 0, 0)
+SEATS = None
+if a.seats:
+    SEATS = range(len(place.SEATS)) if a.seats == 'all' else [int(k) for k in a.seats.split(',')]
 sc.camera = eye
 
 r = sc.render
@@ -51,6 +56,24 @@ if a.crop:
     r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = map(float, a.crop.split(','))
 c = sc.cycles
 c.samples = a.samples
+if a.gpu:
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    for kind in ('OPTIX', 'CUDA', 'HIP', 'ONEAPI'):
+        try:
+            prefs.compute_device_type = kind
+        except TypeError:
+            continue
+        prefs.get_devices()
+        cards = [d for d in prefs.devices if d.type == kind]
+        if cards:
+            for d in prefs.devices:
+                d.use = d.type == kind
+            break
+    else:
+        sys.exit('no graphics card that Cycles can use')
+    c.device = 'GPU'
+    c.denoising_use_gpu = True
+    print('rendering on', kind, [d.name for d in cards], flush=True)
 c.use_adaptive_sampling = True
 c.adaptive_threshold = 0.02
 c.use_denoising = True
@@ -130,6 +153,20 @@ def read_exr(OpenEXR, path):
 
 
 def shoot(name):
+    if SEATS is None:
+        return shoot_to(a.out, name)
+    for k in SEATS:
+        x, y, z, turn, _ = place.SEATS[k]
+        out = f'{a.out}/s{k}'
+        if os.path.exists(f'{out}/{name}.exr'):
+            continue
+        os.makedirs(out, exist_ok=True)
+        eye.location = (x, y, z)
+        eye.rotation_euler = (math.pi / 2, 0, -math.radians(turn))
+        shoot_to(out, name)
+
+
+def shoot_to(folder, name):
     t = time.time()
     if a.strips:
         import numpy as np
@@ -139,11 +176,11 @@ def shoot(name):
         r.use_border, r.use_crop_to_border = True, True
         r.border_min_y, r.border_max_y = 0, 1
         for i in range(a.strips):
-            f = f'{a.out}/{name}-{a.width}-{i}.exr'
+            f = f'{folder}/{name}-{a.width}-{i}.exr'
             x0, x1 = max(0, i / a.strips - pad), min(1, (i + 1) / a.strips + pad)
             if not os.path.exists(f):
                 r.border_min_x, r.border_max_x = x0, x1
-                r.filepath = f'{a.out}/part.exr'
+                r.filepath = f'{folder}/part.exr'
                 bpy.ops.render.render(write_still=True)
                 os.replace(r.filepath, f)
                 print(name, i + 1, 'of', a.strips, round(time.time() - t, 1), 's', flush=True)
@@ -151,10 +188,11 @@ def shoot(name):
             lo, hi = round(i / a.strips * a.width), round((i + 1) / a.strips * a.width)
             at = lo - round(x0 * a.width)
             whole[:, lo:hi] = part[:, at:at + hi - lo]
-        OpenEXR.File({'compression': OpenEXR.ZIP_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'RGB': OpenEXR.Channel(whole)}).write(f'{a.out}/{name}.exr')
+        OpenEXR.File({'compression': OpenEXR.ZIP_COMPRESSION, 'type': OpenEXR.scanlineimage}, {'RGB': OpenEXR.Channel(whole)}).write(f'{folder}/{name}.exr')
         return
-    r.filepath = f'{a.out}/{name}.exr'
+    r.filepath = f'{folder}/{name}-part.exr'
     bpy.ops.render.render(write_still=True)
+    os.replace(r.filepath, f'{folder}/{name}.exr')  # a file under its final name is always whole
     print(name, round(time.time() - t, 1), 's', flush=True)
 
 
@@ -171,7 +209,24 @@ if 'sky' in layers:
     for p in portals:
         p.hide_render = False
     shoot('sky')
+if 'sun' in layers:
+    # White sunlight alone; the reader colors it to suit the mood.
+    gain.inputs[1].default_value = 0
+    for x in warm + portals:
+        x.hide_render = True
+    l = bpy.data.lights.new('sun', 'SUN')
+    l.energy, l.angle = 4, math.radians(.6)
+    lo = bpy.data.objects.new('sun', l)
+    s = place.SUN
+    lo.rotation_euler = (math.radians(90 - s['height']), 0, math.radians(180 - s['turn']))
+    sc.collection.objects.link(lo)
+    shoot('sun')
+    lo.hide_render = True
 if 'mask' in layers:
+    # Open sky counts as glass: whatever is out there is drawn live.
+    nt.links.remove(bg.inputs[0].links[0])
+    nt.links.remove(bg.inputs[1].links[0])
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (1, 0, 0, 1), 1
     # Red: glass. Green and blue: nothing. Depth comes from the same pass, as 1/(1+metres) so that it averages well.
     gain.inputs[1].default_value = 0
     for x in warm:

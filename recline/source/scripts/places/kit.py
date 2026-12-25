@@ -565,7 +565,7 @@ def window_wall(m, place, u0, u1, zt, cx, half, sill, spring, rise, lights, deep
     tube('mullions', lines, .055, m['dressed'], 1)
     tube('tracery', heads, .034, m['dressed'], 1)
     g = [P(x * k, z) for x, z in ring]
-    mesh('glass', g, [tuple(range(len(g)))], m['glass'])
+    mesh('glass', g, [tuple(range(len(g)))], m['glass'])['pane'] = True
     came = []
     q = .15
     n = int((spring + rise - sill) / (q * 1.45)) + int(2 * half / q) + 2
