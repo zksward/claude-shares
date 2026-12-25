@@ -339,7 +339,8 @@ export class Reader {
       const all = Object.entries(PLACES);
       const per = 4;
       if (this.passthrough) label('You’re reading in your own room. These are for VR.');
-      label('Mood');
+      const speed = !this.passthrough && this.places.current?.userData.stats?.(); // how fast it ran just before the menu opened
+      label('Mood', speed?.fps ? `${Math.round(speed.fps)} fps, detail ${3 - speed.level} of 3` : undefined);
       row(Object.entries(MOODS).map(([id, t]) => ({ id: `m-${id}`, label: t.label, size: 32, on: this.mood === id, act: () => this.set({ mood: id }) })), 78);
       const seats = this.places.current?.userData.seats;
       if (seats?.length > 1) {

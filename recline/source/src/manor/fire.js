@@ -60,15 +60,15 @@ export function hearth({ p, w, h }, uniforms) {
         float lick = texture(uNoise, vec2(u * .27 + n * .43, t * .13 + n * .7)).b;      // tongues that grow and die
         float tear = texture(uNoise, vec2(u * .62 + n * .27, y * .30 - t * .62)).g;     // quick, stretched, pulling pieces off
         float fine = texture(uNoise, vec2(u * 1.7 + n * .57, y * .62 - t * 1.15)).r;
-        float body = 1. - x * x * (1. + .5 * y), tall = (.12 + 1.75 * lick * lick) * (.42 + .75 * uFireLit) * smoothstep(0., .8, body);
+        float body = 1. - x * x * (1. + .5 * y), tall = (.20 + 1.75 * lick * lick) * (.36 + .80 * uFireLit) * smoothstep(0., .8, body);
         float v = tall * (.35 + .95 * tear + .35 * (fine - .5)) - y * (.86 + .3 * fine);
-        float a = smoothstep(0., .16, v) * smoothstep(-.05, .05, y), heat = clamp(v * 1.35 * (.55 + .9 * fine) * (1.15 - .45 * x * x), 0., 1.);
-        vec3 k = mix(vec3(.55, .055, .003), vec3(1., .24, .02), smoothstep(.0, .3, heat)); k = mix(k, vec3(1.25, .56, .13), smoothstep(.22, .75, heat)); k = mix(k, vec3(1.6, 1.0, .50), smoothstep(.6, 1., heat));
+        float a = smoothstep(0., .24, v) * smoothstep(-.05, .05, y), heat = clamp(v * 1.35 * (.55 + .9 * fine) * (1.15 - .45 * x * x), 0., 1.);
+        vec3 k = mix(vec3(.42, .06, .004), vec3(1.05, .30, .03), smoothstep(.0, .22, heat)); k = mix(k, vec3(1.35, .62, .13), smoothstep(.15, .55, heat)); k = mix(k, vec3(1.75, 1.12, .48), smoothstep(.45, .95, heat));
         k = mix(k, vec3(.8, .20, .03), smoothstep(.16, -.02, y) * .75);
         c += k * a * left * (.45 + .55 * heat); left *= 1. - a * (.45 + .2 * heat);
       }
-      c *= smoothstep(0., .25, uFire) * mix(vec3(1.), vec3(1.05, .72, .5), smoothstep(.8, .3, uFire));
-      frag = uLinear > .5 ? vec4(c * 2.2, 0.) : vec4((1. - exp(-c * 1.1)) * uFade, (1. - left) * .6 * uFade);
+      c *= smoothstep(0., .25, uFire) * mix(vec3(1.), vec3(1.05, .88, .72), smoothstep(.8, .3, uFire));
+      frag = uLinear > .5 ? vec4(c * .75, 0.) : vec4((1. - exp(-c * 1.1)) * uFade, (1. - left) * .6 * uFade);
     }` });
   const m = own(new THREE.Mesh(g, mat), 'hearth', -15);
   m.position.set(0, 0, 0);

@@ -142,7 +142,8 @@ def sconce(at, turn, power=2.6):
     gi, a, b = palette.gilt(), .092, .155
     oval = lambda k, n=24, y=0: [(a * k * math.cos(TAU * i / n), y, b * k * math.sin(TAU * i / n)) for i in range(n)]
     g.slab([(x, z) for x, _, z in oval(1.22)], -.014, 0, gi)
-    g.add([(x, -.0165, z) for x, _, z in oval(1.02)], [tuple(range(24))], mirror(), flat=True)
+    v = [(x, -.0165 - .020 * (1 - (k / 1.02) ** 2), z) for k in (1.02, .8, .55, .3) for x, _, z in oval(k)] + [(0, -.0365, 0)]  # a bulging glass, to gather the whole room
+    g.add(v, [(r * 24 + i, r * 24 + (i + 1) % 24, r * 24 + 24 + (i + 1) % 24, r * 24 + 24 + i) for r in range(3) for i in range(24)] + [(72 + i, 72 + (i + 1) % 24, 96) for i in range(24)], mirror())
     g.tube(oval(1.06, 24, -.018), .0105, gi, 5, closed=True)
     g.tube(oval(1.24, 24, -.010), .0075, gi, 4, closed=True)
     for sd in (-1, 1):  # laurel climbs both sides from the tail to the crest, every leaf lapping the next

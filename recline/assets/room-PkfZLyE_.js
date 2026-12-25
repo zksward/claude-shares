@@ -12,7 +12,7 @@ float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32);
 // Every corner of the room breathes with the candles that light it.
 float flicker(vec3 P){ return texture(uFlick, vec2(P.x / 9.4 + .5, (P.z + 5.6) / 11.)).r * 1.6; }
 // Bright light is eased off by brightness first, not channel by channel, so that firelight stays amber instead of going yellow.
-vec3 aces(vec3 x){ float l = max(dot(x, vec3(.3, .5, .2)), .3) - .3; x *= (.3 + l / (1. + l * .8)) / (.3 + l); return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+vec3 aces(vec3 x){ float l = max(dot(x, vec3(.3, .5, .2)), .3) - .3; x *= (.3 + l / (1. + l * 1.35)) / (.3 + l); return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 `,D=`
 const vec3 B0 = vec3(.8164966, 0., .5773503), B1 = vec3(-.4082483, .7071068, .5773503), B2 = vec3(-.4082483, -.7071068, .5773503);
 vec3 cube(vec3 c, float top){ return c * c * c * top; }
@@ -140,7 +140,13 @@ void main(){
   fire = vFire.rgb; candle = vCandle.rgb; sky = vSky.rgb; Lc = normalize(vLc); Ls = normalize(vLs); sun = vSky.a * vSky.a * vSky.a * 4.; ao = vFire.a;
 #endif
   fire *= uFireTint * uFireLit; candle *= uCandle; sky *= uSky; vec3 day = uSun * sun;
+#ifdef SPECIAL
+  if (code == 3.) fire *= vec3(.22, .13, .08); // the logs burn from within; what falls on them from outside is little
+#endif
+  fire /= 1. + dot(fire, vec3(.35, .35, .1)); candle /= 1. + dot(candle, vec3(.14, .14, .04)); // right beside a flame the eye would adapt
 
+#ifdef SPECIAL
+#endif
 #ifdef CAPTURE
   if (dot(vP, uCut.xyz) < uCut.w) discard;
   vec3 seen = albedo * (fire + candle + sky + day) * (1. + metal);
@@ -169,14 +175,14 @@ void main(){
   spec += sky * glint(N, Ls, V, max(a, .12)) * .6 + day * glint(N, uSunDir, V, max(a, .02));
 #endif
   vec3 f0 = mix(vec3(.045), albedo, metal);
-  vec3 c = albedo * (1. - metal) * light + min(spec, vec3(60.)) * f0 * (.4 + .6 * ao);
+  vec3 shine = spec * f0; vec3 c = albedo * (1. - metal) * light + shine / (1. + dot(shine, vec3(2.6, 3.0, 1.)) * mix(2.6, 1., metal)) * (.4 + .6 * ao);
 
   // What it mirrors, dimmed where little can be seen from there.
-  float open = clamp(pow(nv + ao, exp2(-16. * a - 1.)) - 1. + ao, 0., 1.) * mix(1., min(1., lum * uEnvLit), .75);
+  float open = clamp(pow(nv + ao, exp2(-16. * a - 1.)) - 1. + ao, 0., 1.) * mix(1., min(1., lum * uEnvLit), .75); open = mix(open, 1., metal * smoothstep(.32, .1, rough));
 #ifdef FLOOR
   c += still(uUnder, uUnderAt, vP, R, a) * gloss(f0, r, nv) * mix(1., open, .5);
 #elif defined(MIRROR)
-  c = c * .25 + still(uBehind, uBehindAt, vP, R, .012) * vec3(.62, .57, .48) * (1. - .8 * smoothstep(.25, .8, r));
+  c = still(uBehind, uBehindAt, vP, R, .012) * vec3(.62, .57, .48) * (1. - .8 * smoothstep(.25, .8, r));
 #else
   c += around(vP, R, r) * gloss(f0, r, nv) * open;
 #endif
@@ -187,11 +193,12 @@ void main(){
 
 #ifdef SPECIAL
   if (code == 1.) seen += uCandle * vec3(1., .42, .12) * (vGlow.x * .9) * flicker(vP); // light soaking down through the wax
-  else if (code == 2.) seen += albedo * uCandle * vGlow.x;
+  else if (code == 2.) seen += albedo * uCandle * vec3(1., .70, .46) * (vGlow.x * .42);
   else if (code == 3.) { // embers: slow heat crawling through the cracks
-    vec2 p = vP.xz * 3.1 + vP.y * vec2(2.3, 1.7); float n = texture(uNoise, p + vec2(uTime * .006, -uTime * .004)).r, m = texture(uNoise, p * 2.7 - uTime * .011).g;
-    float hot = smoothstep(.42, .78, n * .62 + m * .5 + vGlow.x * .34 - .12); hot *= hot * (.8 + .3 * uFireLit);
-    seen += mix(vec3(1., .07, .004), vec3(1., .30, .04), hot) * hot * uEmber * .09;
+    vec2 p = vP.xz * 5.3 + vP.y * vec2(3.9, -4.7); vec4 n = texture(uNoise, p + vec2(uTime * .005, -uTime * .003)), m = texture(uNoise, p * 2.3 - uTime * .009);
+    float crack = 1. - abs(n.r + m.g - 1.) * 5., deep = clamp(vGlow.x, 0., 1.), breath = .55 + .45 * m.b + .25 * (uFireLit - 1.);
+    float hot = clamp(max(crack * .55, (n.b - .42) * 2.4) + deep * 1.1 - .55, 0., 1.) * breath; hot *= hot;
+    seen += mix(vec3(.9, .045, .002), vec3(1.1, .30, .035), smoothstep(.15, .8, hot)) * hot * uEmber * .13;
   }
 #endif
 
@@ -235,15 +242,15 @@ void main(){
         float lick = texture(uNoise, vec2(u * .27 + n * .43, t * .13 + n * .7)).b;      // tongues that grow and die
         float tear = texture(uNoise, vec2(u * .62 + n * .27, y * .30 - t * .62)).g;     // quick, stretched, pulling pieces off
         float fine = texture(uNoise, vec2(u * 1.7 + n * .57, y * .62 - t * 1.15)).r;
-        float body = 1. - x * x * (1. + .5 * y), tall = (.12 + 1.75 * lick * lick) * (.42 + .75 * uFireLit) * smoothstep(0., .8, body);
+        float body = 1. - x * x * (1. + .5 * y), tall = (.20 + 1.75 * lick * lick) * (.36 + .80 * uFireLit) * smoothstep(0., .8, body);
         float v = tall * (.35 + .95 * tear + .35 * (fine - .5)) - y * (.86 + .3 * fine);
-        float a = smoothstep(0., .16, v) * smoothstep(-.05, .05, y), heat = clamp(v * 1.35 * (.55 + .9 * fine) * (1.15 - .45 * x * x), 0., 1.);
-        vec3 k = mix(vec3(.55, .055, .003), vec3(1., .24, .02), smoothstep(.0, .3, heat)); k = mix(k, vec3(1.25, .56, .13), smoothstep(.22, .75, heat)); k = mix(k, vec3(1.6, 1.0, .50), smoothstep(.6, 1., heat));
+        float a = smoothstep(0., .24, v) * smoothstep(-.05, .05, y), heat = clamp(v * 1.35 * (.55 + .9 * fine) * (1.15 - .45 * x * x), 0., 1.);
+        vec3 k = mix(vec3(.42, .06, .004), vec3(1.05, .30, .03), smoothstep(.0, .22, heat)); k = mix(k, vec3(1.35, .62, .13), smoothstep(.15, .55, heat)); k = mix(k, vec3(1.75, 1.12, .48), smoothstep(.45, .95, heat));
         k = mix(k, vec3(.8, .20, .03), smoothstep(.16, -.02, y) * .75);
         c += k * a * left * (.45 + .55 * heat); left *= 1. - a * (.45 + .2 * heat);
       }
-      c *= smoothstep(0., .25, uFire) * mix(vec3(1.), vec3(1.05, .72, .5), smoothstep(.8, .3, uFire));
-      frag = uLinear > .5 ? vec4(c * 2.2, 0.) : vec4((1. - exp(-c * 1.1)) * uFade, (1. - left) * .6 * uFade);
+      c *= smoothstep(0., .25, uFire) * mix(vec3(1.), vec3(1.05, .88, .72), smoothstep(.8, .3, uFire));
+      frag = uLinear > .5 ? vec4(c * .75, 0.) : vec4((1. - exp(-c * 1.1)) * uFade, (1. - left) * .6 * uFade);
     }`}),l=c(new n(s,F),`hearth`,-15);return l.position.set(0,0,0),l}function ce({p:e,w:t,h:n},i,a=14){let o=new v;o.setAttribute(`position`,new m(Float32Array.from({length:a*3},(e,t)=>I(t*3.3)),3));let s=_({uniforms:{...i,uBed:{value:new r(...e,t)},uTall:{value:n}},vertexShader:E+`
     uniform vec4 uBed; uniform float uTall, uFire; out float vA;
     void main(){ float life = 1.5 + position.x * 1.8, k = uTime / life + position.y * 7., turn = floor(k), f = fract(k), a = hash(vec2(turn, position.z * 31.)), b = hash(vec2(turn + 9., position.x * 17.));
@@ -297,7 +304,7 @@ vec3 beyond(vec3 d, vec3 moon, float lod){ return uNight > .5 ? garden(d, moon, 
 void main(){
   vec3 side = vec3(vIn.z, 0., -vIn.x), ray = normalize(vRay); // turned so that every wall looks out at the best of the picture
   vec3 d = vec3(dot(ray, side), ray.y, dot(ray, vIn)), moon = vec3(dot(uSunDir, side), uSunDir.y, dot(uSunDir, vIn));
-  if (uLinear > .5) { gl_FragColor = vec4(beyond(d, moon, 3.) * (uSeen > 0. ? .16 : .1), 12.); return; }
+  if (uLinear > .5) { gl_FragColor = vec4(beyond(d, moon, 3.) * (uSeen > 0. ? .16 : uNight > .5 ? .09 : .035), 12.); return; }
   vec2 p = vUv; float px = length(fwidth(p)) * .7;
   vec2 tilt = (vec2(noise(p * 7.), noise(p * 7. + 40.)) - .5) * .010; // old glass is never quite flat
   vec3 c;

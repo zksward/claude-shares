@@ -634,7 +634,7 @@ class Bar:
     def g(self, k):
         if k not in self.h:
             if k in LIQ:
-                mt = m3.solid('bar_drink_' + k, LIQ[k], .10, coat=.5, emit=.12)
+                mt = m3.solid('bar_drink_' + k, LIQ[k], .10, coat=.5, emit=.05)
             elif k in GLS:
                 mt = m3.solid('bar_glass_' + k, GLS[k], .09, coat=1.0)
             else:

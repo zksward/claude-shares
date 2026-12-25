@@ -15,14 +15,14 @@ const SEATS = [ // right, height of the eyes, forward (metres), degrees to the r
 //   sky      light from the windows; sun: the sun or moon itself; beam: how much it shows in the air
 //   haze     color of the air, fog how thick it is, air how much firelight hangs in it
 //   open     how readily dim corners mirror the room
-const base = { fire: 1, tint: [0.80, 0.93, 1.25], ember: 1.2, candle: [0.80, 0.93, 1.25], flame: 1, sky: [0.4, 0.42, 0.46], sun: [0, 0, 0], beam: 0, exposure: 9, haze: [0.004, 0.0034, 0.003], fog: 0.012, air: 0.004, open: 5, seen: 1 };
+const base = { fire: 1, tint: [0.80, 0.93, 1.25], ember: 1.2, candle: [0.80, 0.93, 1.25], flame: 1, sky: [0.4, 0.42, 0.46], sun: [0, 0, 0], beam: 0, exposure: 6.8, haze: [0.004, 0.0034, 0.003], fog: 0.012, air: 0.004, open: 5, seen: 1 };
 const LIGHT = {
   storm: { ...base },
-  sunny: { ...base, fire: 0.55, candle: [0.16, 0.18, 0.24], flame: 0.35, sky: [3.4, 3.1, 2.7], sun: [3.4, 2.7, 1.8], beam: 0.0022, exposure: 6, haze: [0.02, 0.018, 0.015], open: 2, seen: 0.8 },
-  dusk: { ...base, fire: 1.05, sky: [1.0, 0.72, 0.82], sun: [0.55, 0.22, 0.08], beam: 0.004, seen: 0.7 },
+  sunny: { ...base, fire: 0.55, candle: [0.16, 0.18, 0.24], flame: 0.35, sky: [3.4, 3.1, 2.7], sun: [3.4, 2.7, 1.8], beam: 0.0008, exposure: 6, haze: [0.012, 0.011, 0.009], open: 2, seen: 0.8 },
+  dusk: { ...base, fire: 1.05, sky: [1.0, 0.72, 0.82], sun: [0.55, 0.22, 0.08], beam: 0.003, seen: 0.7 },
   fog: { ...base, fire: 0.9, sky: [1.2, 1.3, 1.35], haze: [0.010, 0.011, 0.012], fog: 0.02, seen: 0.55 },
   snow: { ...base, fire: 1.15, sky: [1.5, 1.7, 2.0], seen: 0.6 },
-  night: { ...base, fire: 0.42, tint: [0.95, 0.80, 0.85], ember: 2.4, candle: [0.52, 0.56, 0.70], flame: 0.7, sky: [0.5, 0.56, 0.68], sun: [0.085, 0.115, 0.165], beam: 0.004, night: true },
+  night: { ...base, fire: 0.42, tint: [0.95, 0.80, 0.85], ember: 2.4, candle: [0.52, 0.56, 0.70], flame: 0.7, sky: [0.26, 0.31, 0.42], sun: [0.075, 0.10, 0.15], beam: 0.0016, exposure: 7, night: true },
 };
 const NIGHT = { view: null, seen: 1, wet: 0, rain: 0, snow: 0, flash: false };
 const moodOf = (id) => MOODS[id] ?? NIGHT;

@@ -84,7 +84,7 @@ vec3 beyond(vec3 d, vec3 moon, float lod){ return uNight > .5 ? garden(d, moon, 
 void main(){
   vec3 side = vec3(vIn.z, 0., -vIn.x), ray = normalize(vRay); // turned so that every wall looks out at the best of the picture
   vec3 d = vec3(dot(ray, side), ray.y, dot(ray, vIn)), moon = vec3(dot(uSunDir, side), uSunDir.y, dot(uSunDir, vIn));
-  if (uLinear > .5) { gl_FragColor = vec4(beyond(d, moon, 3.) * (uSeen > 0. ? .16 : .1), 12.); return; }
+  if (uLinear > .5) { gl_FragColor = vec4(beyond(d, moon, 3.) * (uSeen > 0. ? .16 : uNight > .5 ? .09 : .035), 12.); return; }
   vec2 p = vUv; float px = length(fwidth(p)) * .7;
   vec2 tilt = (vec2(noise(p * 7.), noise(p * 7. + 40.)) - .5) * .010; // old glass is never quite flat
   vec3 c;

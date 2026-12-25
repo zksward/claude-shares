@@ -25,7 +25,7 @@ back = lambda u, d, z: (u, B - d, z)
 
 def stone(): return m3.tile('stone', 'plastered_wall_04', .9, tint=(.40, .37, .34), rough=.2, bump=.8)
 def plaster(): return m3.tile('ceiling', 'plastered_wall_04', 1.8, tint=(.17, .125, .10), rough=.15, bump=.8)
-def soot(): return m3.tile('soot', 'castle_brick_02_white', 1.0, tint=(.075, .062, .055), rough=.3, bump=1.0)
+def soot(): return m3.tile('soot', 'castle_brick_02_white', 1.5, tint=(.030, .023, .019), rough=.3, bump=1.0)
 def floor(): return m3.tile('floor', 'herringbone_parquet', 1.9, tint=(.26, .19, .15), sat=.8, rough=-.16, bump=.4, coat=.25)
 def lead(): return m3.solid('lead', (.03, .03, .032), .55, .6)
 
@@ -217,7 +217,7 @@ def ceiling():
 
 def logs():
     """Split logs, charred and still burning underneath, on a bed of coals. The headset draws the flames and the glow."""
-    char = m3.tile('charlog', 'pine_bark', .35, tint=(.10, .085, .075), sat=.4, rough=.2, bump=1.4)
+    char = m3.tile('charlog', 'pine_bark', .35, tint=(.034, .027, .023), sat=.4, rough=.2, bump=1.4)
     coal = m3.solid('ember', (.05, .035, .03), .9)
     x0, y0, z0 = 0, F + .24, .04
     r = random.Random(4)
@@ -275,13 +275,27 @@ def chimneypiece():
     box('lintel', (-fw - .02, F - d + .06, fh), (fw + .02, F + .02, 1.34), black, .006)
     box('entab', (-fw - .46, F - d + .02, 1.34), (fw + .46, F, 1.62), black, .010)
     box('tablet', (-.62, F - d + .004, 1.385), (.62, F - d + .022, 1.575), white, .008)
-    sc = []
-    for s in (-1, 1):  # scrolling leaves on the tablet, meeting at a coiled serpent
-        for k in range(3):
-            c0 = s * (.17 + k * .17)
-            sc.append([(c0 + s * .062 * (1 - t / 34) * math.cos(t * .33 + k), F - d - .002, 1.48 + .062 * (1 - t / 34) * math.sin(t * .33 + k) * (-1) ** k) for t in range(30)])
-    sc.append([(.062 * (1 - t / 60) * math.sin(t * .28), F - d - .004, 1.445 + .075 * t / 46 + .025 * math.cos(t * .28)) for t in range(46)])
-    tube('shell_scrolls', sc, .0095, white, 1)['lm'] = 'vert'
+    sc, leaves = [], []
+    for s in (-1, 1):  # a running vine: one waving stem, and at every wave a tendril curling back into the hollow
+        wave = lambda u: 1.48 + .040 * math.sin(u / .098 * math.pi)
+        sc.append([(s * (.085 + i / 60 * .49), F - d - .002, wave(i / 60 * .49)) for i in range(61)])
+        for k in range(5):
+            u, up = .049 + k * .098, 1 if k % 2 == 0 else -1
+            c, z = .085 + u, 1.48 - up * .012
+            sc.append([(s * (c + .034 * (1 - t / 30) * math.cos(-up * (t * .30 - .4) + math.pi)), F - d - .003, z + .034 * (1 - t / 30) * math.sin(-up * (t * .30 - .4) + math.pi)) for t in range(26)])
+            leaves += [((s * (c + .040), 1.48 + up * .036), (s * .7, up * .75), .034), ((s * (c - .046), 1.48 - up * .052), (-s * .8, -up * .5), .024)]
+    sc.append([(.052 * (1 - t / 60) * math.sin(t * .28), F - d - .004, 1.448 + .070 * t / 46 + .022 * math.cos(t * .28)) for t in range(46)])
+    v, f = [], []
+    for (x, z), (dx, dz), l in leaves:  # small pointed leaves, raised along the vein
+        q, n = math.hypot(dx, dz), len(v)
+        dx, dz = dx / q, dz / q
+        v += [(x + dx * l * a - dz * l * w, F - d + .004 - h, z + dz * l * a + dx * l * w) for a, w, h in ((-.5, 0, .004), (-.1, .30, .003), (.5, 0, .002), (-.1, -.30, .003), (-.05, 0, .011))]
+        for i in range(4):
+            t = (n + i, n + (i + 1) % 4, n + 4)
+            a, b, c = (Vector(v[j]) for j in t)
+            f.append(t if (b - a).cross(c - a).y < 0 else t[::-1])
+    mesh('shell_leaves', v, f, white)['lm'] = 'vert'
+    tube('shell_scrolls', sc, .0062, white, 1)['lm'] = 'vert'
     for o, z0, z1 in ((.04, 1.62, 1.66), (.09, 1.66, 1.69), (.13, 1.69, 1.745)):
         box('mantel', (-fw - .46 - o, F - d + .02 - o, z0), (fw + .46 + o, F, z1), black, .013)
     box('hearthstone', (-1.55, F - 1.05, 0), (1.55, F, .035), black, .012)
@@ -404,10 +418,10 @@ def build():
     for c in WINS:
         panelling(right, c - 1.12, c + 1.12, 'x', .48)
     for s in (-1, 1):
-        for a, c, z1 in ((1.42, 2.22, DADO), (2.22, 3.88, .48), (3.88, W, DADO)):
+        for a, c, z1 in ((1.26, 2.22, DADO), (2.22, 3.88, .48), (3.88, W, DADO)):
             panelling(front, *sorted((s * a, s * c)), 'y', z1)
     panelling(back, 1.16, W, 'y')
-    panelling(back, -2.62, -1.16, 'y')
+    panelling(back, -2.98, -1.16, 'y')
     ceiling()
     chimneypiece()
     logs()
