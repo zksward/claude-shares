@@ -22,7 +22,7 @@ precision highp float;
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vRay;
 uniform sampler2D tWarm, tSky, tSun, tMask, tStorm, tBolts, tTrees, tView;
 uniform vec4 uMaskRect, uPane, uRows, uFlash, uBolt;
-uniform float uTime, uWarm, uAmbient, uFade, uSeen, uWet, uRain, uSnow;
+uniform float uTime, uWarm, uAmbient, uFade, uSeen, uWet, uRain, uSnow, uCalm;
 uniform vec3 uSky, uSun;
 uniform vec3 uCam;
 
@@ -64,6 +64,19 @@ vec3 storm(vec3 d, float lod){
   }
   // Rain hangs in the air: everything far off sinks into it, and it lights up with the flash.
   vec3 haze = vec3(.030, .043, .062) * uAmbient + cold * .22 * strike;
+  if (uCalm > 0.) {
+    // A clear night instead: stars, a small moon, and what is left of the clouds, thin and lit by it.
+    float off = distance(d, normalize(vec3(-.30, .42, -1.)));
+    float thin = smoothstep(.25, .85, t.r) * .5;
+    vec3 moon = vec3(.80, .88, 1.);
+    vec2 g = vec2(az * cos(up), up) * 70.;
+    vec3 r = h3(floor(g) + vec2(213., 171.));
+    float star = smoothstep(.09, .0, length(fract(g) - .2 - r.xy * .6)) * step(.88, r.z) * (.7 + .3 * sin(uTime * (1. + 2. * r.x) + r.y * 40.));
+    skyc = mix(vec3(.030, .046, .082), vec3(.008, .014, .034), smoothstep(0., .8, up)) + thin * moon * (.022 + .10 * exp(-off * 4.));
+    skyc += star * .32 * (1. - thin) * smoothstep(.05, .4, up) * step(lod, 1.);
+    skyc += moon * (smoothstep(.0135, .0115, off) * 1.6 + exp(-off * 14.) * .07);
+    haze = vec3(.022, .032, .050);
+  }
   vec3 c = mix(skyc, haze * 1.15, exp(-max(up, 0.) * 26.) * .34);
   float lift = clamp((up + .1) * 1.6, 0., 1.);
   float gust = noise(vec2(uTime * .35, az * 1.5)) * lift;
@@ -381,7 +394,7 @@ export function photoPlace(dir) {
     uFlash: { value: new THREE.Vector4() }, uBolt: { value: new THREE.Vector4() },
     uMaskRect: { value: new THREE.Vector4() }, uPane: { value: new THREE.Vector4() }, uRows: { value: new THREE.Vector4() },
     uTime: { value: 0 }, uWarm: { value: 1 }, uAmbient: { value: 1 }, uFade: { value: 0 },
-    uSeen: { value: 0 }, uWet: { value: 1 }, uRain: { value: 1 }, uSnow: { value: 0 },
+    uSeen: { value: 0 }, uWet: { value: 1 }, uRain: { value: 1 }, uSnow: { value: 0 }, uCalm: { value: 0 },
     uSky: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() },
   };
   userData.uniforms = uniforms;
@@ -465,6 +478,7 @@ export function photoPlace(dir) {
       uniforms.uWet.value = m.wet;
       uniforms.uRain.value = m.rain;
       uniforms.uSnow.value = m.snow;
+      uniforms.uCalm.value = m.view || m.flash ? 0 : 1;
       uniforms.uFlash.value.z = meta.flash;
       mood = id;
     };

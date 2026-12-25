@@ -1,5 +1,6 @@
 // Sounds for each mood. All but the piano are synthesised, so there is nothing to download: rain, wind, crickets, birds,
-// a fire, and thunder that arrives after its lightning, later and duller the further off the strike.
+// an owl, a longcase clock, and thunder that arrives after its lightning, later and duller the further off the strike.
+// The fire is laid snap by snap while it burns, so it never repeats.
 let ctx;
 let out;
 
@@ -98,22 +99,66 @@ function birds() {
   return b;
 }
 
-function crackle() {
-  // Wood burning: scattered snaps, now and then a run of them.
-  const s = 17;
-  const b = ctx.createBuffer(2, ctx.sampleRate * s, ctx.sampleRate);
-  for (let t = 0; t < s - 0.2; t += -Math.log(1 - Math.random()) * 0.09) {
-    const burst = Math.random() < 0.07 ? 5 : 1;
-    for (let k = 0; k < burst; k++) {
-      const at = Math.floor((t + k * 0.02 * Math.random()) * ctx.sampleRate);
-      const loud = 0.03 + Math.random() ** 5 * 0.7;
-      const slow = 12 + Math.random() * 90;
-      const pan = 0.35 + Math.random() * 0.3;
-      for (let i = 0; i < 900 && at + i < b.length; i++) {
-        const v = loud * Math.exp(-i / slow) * (Math.random() * 2 - 1);
-        b.getChannelData(0)[at + i] += v * Math.sqrt(1 - pan);
-        b.getChannelData(1)[at + i] += v * Math.sqrt(pan);
+function pendulum() {
+  // A longcase clock beats once a second. Each beat is the escapement letting go and landing, heard through a tall wooden case.
+  const b = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  for (let k = 0; k < 4; k++) {
+    const tock = k % 2;
+    for (const [late, loud] of [[0, 0.45], [0.021, 1]]) {
+      const from = Math.floor((k + 0.2 + late + (tock ? 0.012 : 0)) * ctx.sampleRate);
+      for (const [f, slow, g] of [[tock ? 118 : 131, 0.045, 0.5], [tock ? 385 : 440, 0.022, 0.6], [tock ? 960 : 1130, 0.011, 0.45], [2350, 0.004, 0.25]]) {
+        for (let i = 0; i < slow * 7 * ctx.sampleRate; i++) d[from + i] += loud * g * Math.min(1, i / 30) * Math.exp(-i / slow / ctx.sampleRate) * Math.sin((i * f * 6.283) / ctx.sampleRate);
       }
+    }
+  }
+  return b;
+}
+
+function wander(seconds, pace) {
+  // A slow random line between 0 and 1, to move a gain by: how a flame leans and flutters.
+  const rate = 8000;
+  const b = ctx.createBuffer(1, rate * seconds, rate);
+  const d = b.getChannelData(0);
+  const n = seconds * pace;
+  const v = Float32Array.from({ length: n }, () => Math.random() ** 1.5);
+  for (let i = 0; i < d.length; i++) {
+    const x = (i / d.length) * n;
+    const k = Math.floor(x);
+    const f = (1 - Math.cos((x - k) * Math.PI)) / 2;
+    d[i] = v[k] * (1 - f) + v[(k + 1) % n] * f;
+  }
+  return b;
+}
+
+function kindling() {
+  // The fine, faint crackling that never stops, thicker and thinner by turns. The clear sounds are laid over it live.
+  const s = 31;
+  const b = ctx.createBuffer(2, ctx.sampleRate * s, ctx.sampleRate);
+  const chs = [b.getChannelData(0), b.getChannelData(1)];
+  for (let k = 0; k < s * 55; k++) {
+    const x = Math.random();
+    if (Math.random() > 0.55 + 0.45 * Math.sin(x * 6.283 * 9) * Math.sin(x * 6.283 * 4 + 1)) continue;
+    const pan = between(0.25, 0.75);
+    const at = x * (s - 0.05);
+    const loud = faint(0.1);
+    const slow = between(0.0004, 0.003);
+    const bright = between(0.2, 0.9);
+    chs.forEach((d, ch) => snap(d, ctx.sampleRate, at, loud * Math.sqrt(ch ? pan : 1 - pan), slow, bright));
+  }
+  return b;
+}
+
+function chamber() {
+  // The room itself: half a second of soft, dark reflections from paneling, rugs and curtains.
+  const b = ctx.createBuffer(2, ctx.sampleRate * 0.6, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    let dull = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / ctx.sampleRate;
+      dull += (Math.random() * 2 - 1 - dull) * (0.12 + 0.4 * Math.exp(-t * 14));
+      d[i] = t < 0.006 ? 0 : dull * Math.exp(-t * 11) * Math.min(1, (0.6 - t) * 20);
     }
   }
   return b;
@@ -139,9 +184,32 @@ const PARTS = {
   },
   crickets(to) { chain(loop(crickets()), filter('lowpass', 6500), gain(0.10), to); },
   birds(to) { chain(loop(birds()), filter('lowpass', 7000), gain(0.16), to); },
+  owl(to) { hoots = gain(1); chain(hoots, filter('lowpass', 1500), to); },
+  clock(to) { chain(loop(pendulum()), filter('lowpass', 2600), gain(0.11), to); },
   hearth(to) {
-    chain(loop(crackle()), filter('bandpass', 1900, 0.4), gain(0.5), to);
-    chain(loop(brown()), filter('lowpass', 150), gain(0.16), to);
+    // Everything the fire does is mixed in `fire`, held under a soft ceiling so that no pop can startle, and then heard
+    // from where the fire is; a third of it comes back from all round, as it does in a room.
+    fire = gain(1);
+    const ceiling = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 7) / 7) });
+    shade = filter('lowpass', 14000);
+    from = new PannerNode(ctx, { panningModel: 'equalpower', distanceModel: 'inverse', refDistance: 2, rolloffFactor: 0.4, positionZ: -2 });
+    chain(fire, new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 6000, gain: -2 }), ceiling, shade, from, gain(1.8), to);
+    chain(shade, gain(0.95), to);
+
+    bed = gain(1);
+    bed.connect(fire);
+    chain(loop(kindling()), bed);
+    // The draught in the chimney and the flames' low flutter.
+    const draught = gain(0.25);
+    const flutter = gain(0.1);
+    chain(loop(wander(23, 1)), gain(0.5), draught.gain);
+    chain(loop(wander(19, 7)), gain(0.9), flutter.gain);
+    chain(loop(brown()), filter('lowpass', 170), draught, gain(0.07), bed);
+    chain(loop(brown()), filter('bandpass', 330, 0.6), flutter, gain(0.1), bed);
+    // The breath of the embers.
+    const breath = gain(0.35);
+    chain(loop(wander(29, 2)), gain(0.8), breath.gain);
+    chain(loop(white()), filter('highpass', 1800), filter('lowpass', 5200), breath, gain(0.008), bed);
   },
   async piano(to) {
     const data = await (await fetch('./sounds/piano.ogg')).arrayBuffer();
@@ -149,28 +217,242 @@ const PARTS = {
   },
 };
 const parts = {};
+const ROOMY = { hearth: 0.5, clock: 0.9, owl: 1.6 }; // how much of these the room gives back
+let room;
 let rest;
 
-/** Fades to a mix of sounds. @param {object} levels part name to loudness, 0 to 1; empty for silence */
-export function play(levels) {
+// ---- The fire, laid live ------------------------------------------------------------------
+
+let fire; // everything it does is played into this
+let bed; // the steady part of it
+let from; // where it is
+let shade; // duller when it is behind the reader
+let hoots;
+let strength = 1;
+
+const between = (a, b) => a + Math.random() * (b - a);
+/** Waiting time for something that happens every `mean` seconds or so, never in less than a quarter of it. */
+const wait = (mean) => mean * (0.25 - 0.75 * Math.log(1 - Math.random()));
+
+/** Plays short mono sounds, written by `draw(samples, rate)`, once. */
+function once(t, seconds, pan, draw, to = fire) {
+  const b = ctx.createBuffer(1, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate);
+  draw(b.getChannelData(0), ctx.sampleRate);
+  const s = new AudioBufferSourceNode(ctx, { buffer: b });
+  const p = new StereoPannerNode(ctx, { pan });
+  chain(s, p, to);
+  s.onended = () => p.disconnect();
+  s.start(t);
+}
+
+/** One fibre letting go: a click of noise, brighter or duller, gone in a few thousandths of a second. */
+function snap(d, rate, at, loud, slow, bright) {
+  const a = Math.floor(at * rate);
+  let y = 0;
+  for (let i = 0; i < slow * 14 * rate && a + i < d.length; i++) {
+    y += (Math.random() * 2 - 1 - y) * bright;
+    const x = i / (slow * rate);
+    d[a + i] += loud * Math.min(1, (i + 1) / 5) * (0.9 * Math.exp(-x) + 0.1 * Math.exp(-x / 3)) * y; // and a little ring after it
+  }
+}
+
+/** Mostly faint, now and then a clear one: the way the loudness of real crackles is spread. */
+const faint = (top) => top * 0.09 / (0.09 + Math.random() ** 1.6) * between(0.5, 1);
+
+// Each kind of sound: how long until the next one, and how to play one at time t.
+const FIRE = {
+  crackle: {
+    next: () => -Math.log(1 - Math.random()) / (4 + 9 * strength),
+    play(t) {
+      const slow = between(0.0005, 0.0032);
+      once(t, slow * 14, between(-0.35, 0.35), (d, rate) => snap(d, rate, 0, faint(0.3) * (0.45 + 0.55 * strength), slow, between(0.25, 0.9)));
+    },
+  },
+  // A run of crackles as a splinter catches, thick at first and then thinning out.
+  burst: {
+    next: () => wait(3.4 / (0.3 + 0.7 * strength)),
+    play(t) {
+      const long = between(0.25, 1.3);
+      const n = Math.round(long * between(14, 34) * (0.5 + 0.5 * strength));
+      once(t, long + 0.05, between(-0.3, 0.3), (d, rate) => {
+        for (let i = 0; i < n; i++) snap(d, rate, long * Math.random() ** 1.7, faint(0.19) * (0.5 + 0.5 * strength), between(0.0003, 0.0018), between(0.3, 0.95));
+      });
+    },
+  },
+  // Steam breaking out of the wood: a sharp crack, the log ringing briefly behind it, and crumbs.
+  pop: {
+    next: () => wait(4.2 / strength ** 1.4),
+    play(t) {
+      const loud = between(0.13, 0.27) * (0.5 + 0.5 * strength);
+      const size = between(0.75, 1.5);
+      once(t, 0.4, between(-0.25, 0.25), (d, rate) => {
+        snap(d, rate, 0, loud * 1.1, between(0.0012, 0.003), between(0.4, 0.8));
+        if (Math.random() < 0.4) snap(d, rate, between(0.008, 0.03), loud * 0.7, 0.0015, 0.6);
+        for (const [f, slow, g] of [[310, 0.016, 0.5], [690, 0.010, 0.42], [1480, 0.005, 0.3], [2700, 0.0025, 0.2]]) {
+          const w = (6.283 * f * between(0.9, 1.1)) / size / rate;
+          for (let i = 0; i < slow * 7 * rate; i++) d[i] += loud * g * Math.min(1, i / 12) * Math.exp(-i / (slow * size * rate)) * Math.sin(i * w);
+        }
+        for (let i = between(0, 7); i > 0; i--) snap(d, rate, between(0.03, 0.36), loud * between(0.05, 0.25), 0.0009, 0.7);
+      });
+    },
+  },
+  // Sap boiling at the end of a log: it swells, sputters and dies away.
+  sizzle: {
+    next: () => wait(9 / (0.35 + 0.65 * strength)),
+    play(t) {
+      const long = between(1, 4);
+      const loud = between(0.017, 0.042) * (0.5 + 0.5 * strength);
+      const s = new AudioBufferSourceNode(ctx, { buffer: white(), loop: true, playbackRate: between(0.8, 1.1) });
+      const tone = filter('bandpass', between(3800, 5200), between(0.7, 1.6));
+      tone.frequency.setTargetAtTime(between(4200, 7500), t, long / 2);
+      const g = gain(0);
+      const p = new StereoPannerNode(ctx, { pan: between(-0.3, 0.3) });
+      // The hiss is made of many small bubbles, so its loudness is never still.
+      const steps = Math.round(long * 45);
+      const peak = between(0.2, 0.5);
+      let sputter = 1;
+      const shape = Float32Array.from({ length: steps }, (_, i) => {
+        const x = i / (steps - 1);
+        const swell = x < peak ? Math.sin((x / peak) * 1.5708) ** 2 : Math.cos(((x - peak) / (1 - peak)) * 1.5708) ** 1.5;
+        sputter += (between(0.25, 1.6) - sputter) * 0.5;
+        return loud * swell * sputter;
+      });
+      shape[0] = shape[steps - 1] = 0;
+      g.gain.setValueCurveAtTime(shape, t, long);
+      chain(s, tone, g, p, fire);
+      s.onended = () => p.disconnect();
+      s.start(t, between(0, 8));
+      s.stop(t + long + 0.05);
+    },
+  },
+  // Embers cooling and shifting: tiny glassy ticks, the more of them the lower the fire.
+  ember: {
+    next: () => wait(0.3 + 0.9 * strength),
+    play(t) {
+      const f = between(2600, 5200);
+      const loud = between(0.012, 0.04);
+      once(t, 0.03, between(-0.4, 0.4), (d, rate) => { for (let i = 0; i < d.length; i++) d[i] = loud * Math.min(1, i / 6) * Math.exp(-i / (0.0025 * rate)) * Math.sin((i * f * 6.283) / rate); });
+    },
+  },
+  // Now and then a log burns through and settles: a soft, low bump, and what it shakes loose.
+  settle: {
+    next: () => wait(75),
+    play(t) {
+      const loud = between(0.07, 0.11) * (0.6 + 0.4 * strength);
+      once(t, 1.6, between(-0.15, 0.15), (d, rate) => {
+        for (const [at, g] of [[0, 1], [between(0.12, 0.3), 0.55]]) {
+          const f = between(72, 105);
+          const a = Math.floor(at * rate);
+          let y = 0;
+          for (let i = 0; i < 0.35 * rate; i++) {
+            y += (Math.random() * 2 - 1 - y) * 0.03;
+            d[a + i] += loud * g * Math.min(1, i / (0.006 * rate)) * (Math.sin((i * f * 6.283) / rate) + y * 2.5) * Math.exp(-i / (0.06 * rate));
+          }
+        }
+        for (let i = 0; i < 45; i++) snap(d, rate, 0.02 + 1.4 * Math.random() ** 2, faint(0.14), between(0.0005, 0.003), between(0.15, 0.7));
+      });
+    },
+  },
+};
+
+/** A tawny owl a long way off: one long note, a pause, a faint short one, then a wavering long one. */
+function hoot(t) {
+  const f = between(690, 780);
+  const loud = between(0.03, 0.06);
+  const notes = [[0, 0.75, 1, 0], [between(2.6, 3.6), 0.12, 0.45, 0]];
+  notes.push([notes[1][0] + 0.42, 1.35, 0.9, 1]);
+  once(t, 6, between(-0.7, 0.7), (d, rate) => {
+    for (const [at, long, g, waver] of notes) {
+      let ph = 0;
+      const n = Math.floor(long * rate);
+      for (let i = 0; i < n; i++) {
+        const x = i / n;
+        const shake = waver * Math.max(0, 1 - x * 1.5);
+        ph += (6.283 * f * (0.94 + 0.08 * Math.sin(x * 2.6) + 0.012 * shake * Math.sin((i / rate) * 94))) / rate;
+        d[Math.floor(at * rate) + i] += loud * g * Math.sin(x * Math.PI) ** 0.8 * (1 - 0.45 * shake * (0.5 + 0.5 * Math.sin((i / rate) * 94))) * (Math.sin(ph) + 0.08 * Math.sin(ph * 2));
+      }
+    }
+  }, hoots);
+}
+
+const KINDS = { ...FIRE, owl: { next: () => wait(70), play: hoot } };
+const due = {};
+let levelsNow = {};
+let tending;
+
+/** Schedules whatever live sounds fall in the next few seconds. Called often; only needed by hand when rendering offline. */
+export function tend(seconds = 1.5) {
+  const now = ctx.currentTime;
+  for (const [name, kind] of Object.entries(KINDS)) {
+    const on = name === 'owl' ? levelsNow.owl && hoots : levelsNow.hearth && fire;
+    if (!on) { delete due[name]; continue; }
+    due[name] ??= now + kind.next() * (name === 'owl' ? 0.3 : 1);
+    while (due[name] < now + seconds) {
+      if (due[name] >= now) kind.play(due[name]); // after a pause, carry on from here instead of catching up
+      else due[name] = now;
+      due[name] += kind.next();
+    }
+  }
+}
+
+/**
+ * Fades to a mix of sounds.
+ * @param {object} levels part name to loudness, 0 to 1; empty for silence
+ * @param {{ strength?: number }} fire how high it burns, 0 to 1: a low one pops less and more softly, and its embers tick
+ */
+export function play(levels, { strength: burning = 1 } = {}) {
   const on = Object.values(levels).some(Boolean);
   if (!on && !ctx) return;
   ctx ??= new AudioContext();
   clearTimeout(rest);
   if (on) ctx.resume();
   if (!out) { out = gain(0.8); out.connect(ctx.destination); }
+  strength = Math.min(1, Math.max(0.1, burning));
+  levelsNow = levels;
   for (const name of Object.keys(PARTS)) {
     const level = levels[name] ?? 0;
     if (!level && !parts[name]) continue;
     if (!parts[name]) {
       parts[name] = gain(0);
       parts[name].connect(out);
+      if (ROOMY[name]) {
+        if (!room) { room = new ConvolverNode(ctx, { buffer: chamber() }); room.connect(out); }
+        chain(parts[name], gain(ROOMY[name]), room);
+      }
       Promise.resolve(PARTS[name](parts[name])).catch((e) => { console.warn('sound', name, e); parts[name].disconnect(); delete parts[name]; });
     }
     parts[name]?.gain.cancelScheduledValues(ctx.currentTime);
     parts[name]?.gain.setTargetAtTime(level, ctx.currentTime, level ? 1.2 : 0.5);
   }
+  bed?.gain.setTargetAtTime(0.35 + 0.65 * strength, ctx.currentTime, 1.5);
+  clearInterval(tending);
+  if (levels.hearth || levels.owl) { tend(); tending = setInterval(() => tend(), 400); }
   if (!on) rest = setTimeout(() => ctx.suspend(), 2500);
+}
+
+/** Where the fire is in the pictured rooms, in the room's own metres (x right, y up, -z ahead). */
+export const HEARTHS = { manor: [0, 0.4, -5.7], cottage: [-3.6, 0.4, -0.85], chalet: [3.45, 0.45, -1.05] };
+
+const heard = { x: 0, y: 0, z: -2 };
+/**
+ * Where the fire is heard from. Call it as often as the head moves; it does nothing until something has changed.
+ * @param {{ fire?: number[] | null, ears: { elements: ArrayLike<number> } }} at `fire` is [x, y, z] in the world, or null for
+ *   straight ahead; `ears` is the head's Matrix4 (position and rotation, looking along -z)
+ */
+export function place({ fire: spot, ears }) {
+  if (!from) return;
+  let [x, y, z] = [0, 0, -2];
+  if (spot) {
+    const e = ears.elements;
+    const [a, b, c] = [spot[0] - e[12], spot[1] - e[13], spot[2] - e[14]];
+    [x, y, z] = [0, 4, 8].map((k) => a * e[k] + b * e[k + 1] + c * e[k + 2]);
+  }
+  if (Math.abs(x - heard.x) + Math.abs(y - heard.y) + Math.abs(z - heard.z) < 0.02) return;
+  Object.assign(heard, { x, y, z });
+  const t = ctx.currentTime;
+  for (const [p, v] of [[from.positionX, x], [from.positionY, y], [from.positionZ, z]]) p.setTargetAtTime(v, t, 0.03);
+  const behind = Math.max(0, z / Math.hypot(x, y, z)); // the ears themselves are duller towards the back
+  shade.frequency.setTargetAtTime(14000 - 8500 * behind, t, 0.05);
 }
 
 /** @param {number} power 0 to 1  @param {number} side -1 left to 1 right */

@@ -16,6 +16,7 @@ const LIGHT = {
   dusk: { warm: [0.88, 1.02, 1.5], sky: [0.6, 0.6, 0.6], exposure: 18, beams: 1.6, night: true },
   fog: { warm: [0.72, 0.84, 1.24], sky: [0.95, 0.80, 0.72], exposure: 18, beams: 0.3, seen: 0.55 },
   snow: { warm: [0.80, 0.93, 1.38], sky: [1.5, 1.22, 1.02], exposure: 17, beams: 0.2, seen: 0.6 },
+  night: { warm: [0.62, 0.72, 1.06], sky: [0.7, 0.72, 0.78], exposure: 18, beams: 1.6, night: true },
 };
 
 /** What is beyond the glass in every mood but the midnight one, which has its own moon and stars. */
@@ -103,7 +104,7 @@ export function midnight(dir) {
   async function feel(id) {
     const m = MOODS[id];
     const l = LIGHT[id];
-    const [picture, storm, trees, bolts] = await Promise.all(m.view ? [l.night ? blank : view(m.view)] : [blank, view('storm'), view('trees'), view('bolts')]);
+    const [picture, storm, trees, bolts] = await Promise.all(l.night ? [blank] : m.view ? [view(m.view)] : [blank, view('storm'), view('trees'), view('bolts')]);
     return () => {
       room.mood(l);
       room.night.visible = !!l.night;

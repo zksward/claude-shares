@@ -19,11 +19,14 @@ for (const [path, url] of Object.entries(import.meta.glob('./thumbs/*.jpg', { ea
 
 const PAGE_H = 1.24; // metres at scale 1, seen from 1.5 m
 const PAGE_W = (PAGE_H * PAGE.w) / PAGE.h;
+const STEP = Math.PI / 6; // one flick of the left stick
 const REST = { yaw: 0, pitch: -0.09 }; // flat view: frames the page and the controls below it
 const NIGHT = new THREE.Color(0x040406);
 const BAR_W = 1.12;
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
+const SPOT = new THREE.Vector3();
+const HEARTH = [0, 0, 0];
 
 export class Reader {
   /**
@@ -58,6 +61,7 @@ export class Reader {
     this.scene.add(this.desk);
     this.head = new THREE.Matrix4().makeTranslation(0, 1.5, 0);
     this.needsPlacing = true;
+    this.facing = { at: 0, to: 0 }; // how far the left stick has turned the surroundings, and where it is taking them
 
     this.sheets = [0, 1, 2].map(() => {
       const c = document.createElement('canvas');
@@ -203,6 +207,7 @@ export class Reader {
   // ---- Controls ---------------------------------------------------------------------------
 
   set(change) {
+    if ('place' in change || 'seats' in change) { this.facing = { at: 0, to: 0 }; this.clearFloor(); }
     const soft = seeThrough(this.settings);
     Object.assign(this.settings, change);
     const relayout = ['font', 'size', 'leading', 'justify', 'theme', 'ink', 'spread', 'style'].some((k) => k in change) || soft !== seeThrough(this.settings);
@@ -329,6 +334,7 @@ export class Reader {
     } else if (this.mode === 'places') {
       if (!this.passthrough) {
         out.push({ id: 'sound', label: s.sound ? 'Sound on' : 'Sound off', on: s.sound, size: 34, x: w - m - 84 - 250, y: 30, w: 230, h: 80, act: () => this.set({ sound: !s.sound }) });
+        out.push({ id: 'glide', label: s.glide ? 'Stick: smooth' : 'Stick: steps', size: 34, x: w - m - 84 - 520, y: 30, w: 254, h: 80, act: () => this.set({ glide: !s.glide }) });
       }
       const all = Object.entries(PLACES);
       const per = 4;
@@ -400,6 +406,7 @@ export class Reader {
     const ahead = Math.abs(fwd.y) < 0.8 ? fwd : up.clone().multiplyScalar(-Math.sign(fwd.y));
     const { x, y, z } = this.headPos();
     this.seat = { x, y, z, turn: Math.atan2(-ahead.x, -ahead.z) };
+    this.facing = { at: 0, to: 0 };
     this.clearFloor();
     this.dirty = true;
   }
@@ -413,15 +420,17 @@ export class Reader {
       low = Math.min(low, this.desk.localToWorld(new THREE.Vector3(cx, cy, 0)).y);
     }
     const { group } = this.places;
+    const { at } = this.facing;
     if (this.places.seated) {
       if (this.seat) {
         group.position.set(this.seat.x, this.seat.y - EYE, this.seat.z);
-        group.rotation.y = this.seat.turn;
+        group.rotation.y = this.seat.turn + at;
       }
       return;
     }
-    group.position.set(0, Math.min(0, low - 0.1), 0);
-    group.rotation.y = 0;
+    const { x: hx, z: hz } = this.seat ?? { x: 0, z: 0 };
+    group.position.set(hx - hx * Math.cos(at) - hz * Math.sin(at), Math.min(0, low - 0.1), hz + hx * Math.sin(at) - hz * Math.cos(at));
+    group.rotation.y = at;
   }
 
   face(up) {
@@ -534,15 +543,29 @@ export class Reader {
     const edge = (i, down, fn) => { if (down && !p.held[i]) fn(); p.held[i] = down; };
     const x = pad.axes[2] ?? 0;
     const y = pad.axes[3] ?? 0;
-    // Wider threshold to fire than to release, so one flick is one page.
-    edge('right', x > (p.held.right ? 0.3 : 0.7), () => this.turn(1));
-    edge('left', x < (p.held.left ? -0.3 : -0.7), () => this.turn(-1));
+    const looking = p.source.handedness === 'left' && !this.passthrough; // the left stick looks around, the right one turns pages
+    if (looking && this.settings.glide) {
+      const push = Math.abs(x) > 0.2 ? (x - Math.sign(x) * 0.2) / 0.8 : 0;
+      if (push) this.swivel(push * dt * 1.4, true);
+    } else {
+      // Wider threshold to fire than to release, so one flick is one page.
+      edge('right', x > (p.held.right ? 0.3 : 0.7), () => (looking ? this.swivel(STEP) : this.turn(1)));
+      edge('left', x < (p.held.left ? -0.3 : -0.7), () => (looking ? this.swivel(-STEP) : this.turn(-1)));
+    }
     if (Math.abs(y) > 0.35 && Math.abs(x) < 0.5) {
       if (this.grab) this.grab.local.z = clamp(this.grab.local.z * (1 - y * dt), -8, -0.4);
       else { this.setDistance(this.settings.distance * (1 - y * dt * 0.8), false); p.moving = true; }
     } else if (p.moving) { p.moving = false; this.set({ distance: this.settings.distance }); }
     edge(4, !!pad.buttons[4]?.pressed, () => this.recenter());
     edge(5, !!pad.buttons[5]?.pressed, () => this.toggleBar());
+  }
+
+  /** Turns the surroundings about the reader, who seems to look round; the page stays where it is. Radians to the right. */
+  swivel(by, now = false) {
+    this.facing.to += by;
+    if (now) this.facing.at = this.facing.to;
+    this.clearFloor();
+    this.dirty = true;
   }
 
   toggleBar() {
@@ -647,7 +670,15 @@ export class Reader {
     const place = PLACES[this.settings.place];
     const sounds = { ...(MOODS[this.mood]?.sound) };
     if (!place.hearth) delete sounds.hearth;
-    ambience.play(!away && this.settings.sound && !this.passthrough ? sounds : {});
+    if (this.settings.place.startsWith('manor')) sounds.clock = 0.5;
+    ambience.play(!away && this.settings.sound && !this.passthrough ? sounds : {}, { strength: MOODS[this.mood]?.fire ?? 1 });
+  }
+
+  /** Keeps the fire where it is as the head turns. A place may give `userData.hearth = { at: [x, y, z], in: Object3D }`; pictured rooms are looked up. */
+  hearken() {
+    const { current } = this.places;
+    const { at, in: frame } = current?.userData.hearth ?? { at: ambience.HEARTHS[this.settings.place], in: current?.children[0] };
+    ambience.place({ fire: at && frame ? SPOT.fromArray(at).applyMatrix4(frame.matrixWorld).toArray(HEARTH) : null, ears: this.head });
   }
 
   tick(time, frame) {
@@ -667,12 +698,19 @@ export class Reader {
       this.dirty = true;
     }
     if (this.body?.update?.(dt)) this.dirty = true;
+    if (this.facing.at !== this.facing.to) {
+      const left = this.facing.to - this.facing.at;
+      this.facing.at = Math.abs(left) < 0.002 ? this.facing.to : this.facing.at + left * (1 - Math.exp(-dt * 16));
+      this.clearFloor();
+      this.dirty = true;
+    }
     if (!this.session && this.needsPlacing) { this.needsPlacing = false; this.recenter(); }
     // On a monitor, only draw when something changed.
     if (!this.session && !this.dirty && (this.resting || !this.places.seated)) return; // a rendered room is always moving
     this.dirty = false;
     const room = this.places.current?.userData;
     room?.tick?.(this.head, gap, this.session);
+    this.hearken();
     if (this.session && this.renderer.xr.getFoveation() !== (room?.foveation ?? 0)) this.renderer.xr.setFoveation(room?.foveation ?? 0);
     this.renderer.render(this.scene, this.camera);
   }

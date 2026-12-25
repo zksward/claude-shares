@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { photoPlace } from './photo-place.js';
 import { woods } from './woods.js';
 import { midnight } from './midnight.js';
+import { manorLive } from './manor.js';
 
 const NOISE = /* glsl */`
 varying vec3 vDir;
@@ -301,6 +302,7 @@ export const PLACES = {
   library: { label: 'Castle library', mood: 'storm', build: () => photoPlace('./places/castle-library') },
   hall: { label: 'Great hall', mood: 'dusk', build: () => photoPlace('./places/great-hall') },
   manor: { label: 'Dark manor', mood: 'storm', hearth: true, build: () => photoPlace('./places/dark-manor') },
+  manorlive: { draft: true, label: 'Dark manor in 3D', mood: 'night', hearth: true, build: () => manorLive('./places/dark-manor-live') },
   cottage: { label: 'Witch cottage', mood: 'dusk', hearth: true, build: () => photoPlace('./places/witch-cottage') },
   chalet: { label: 'Ski chalet', mood: 'snow', hearth: true, build: () => photoPlace('./places/ski-chalet') },
   mossy: { label: 'Mossy wood', mood: 'dusk', build: () => woods('./places/mossy-wood', MOSSY, { fireflies: 240 }) },

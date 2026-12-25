@@ -22,6 +22,11 @@ await press('trigger'); s = await st(); ok('trigger on page → next', s.page ==
 await aim('(r,T)=>r.desk.localToWorld(new T(-.4,0,0))'); await wait(); await press('trigger'); s = await st(); ok('left edge → back', s.page === 0, s.page);
 await aim('(r,T)=>new T(5,3,2)'); await wait(); await press('trigger'); s = await st(); ok('trigger off page → next', s.page === 1, s.page);
 await page.evaluate(() => xrd.controllers.right.updateAxes('thumbstick', 1, 0)); await wait(); await page.evaluate(() => xrd.controllers.right.updateAxes('thumbstick', 0, 0)); await wait(); s = await st(); ok('stick flick = exactly one page', s.page === 2, s.page);
+// the left stick turns the surroundings, not the page
+const facing = () => page.evaluate(() => { const r = window.__app().reader; return { turn: r.places.group.rotation.y, desk: r.desk.position.toArray().join(), page: r.view.pos.offset, to: r.facing.to }; });
+const f0 = await facing();
+await page.evaluate(() => xrd.controllers.left.updateAxes('thumbstick', 1, 0)); await wait(); await page.evaluate(() => xrd.controllers.left.updateAxes('thumbstick', 0, 0)); await wait(1200);
+const f1 = await facing(); ok('left stick looks round, page stays', Math.abs(f1.to - Math.PI / 6) < 1e-6 && Math.abs(f1.turn - f0.turn - Math.PI / 6) < 0.01 && f1.desk === f0.desk && f1.page === f0.page, JSON.stringify([f0, f1]));
 // toolbar: press each menu
 const bar = async (id) => { await page.evaluate((id) => { window.__w = __app().reader.bar.list.find((b) => b.id === id); }, id); await aim('(r,T)=>{const b=r.bar,w=window.__w;return b.mesh.localToWorld(new T(((w.x+w.w/2)/b.canvas.width-.5)*1.12,(.5-(w.y+w.h/2)/b.canvas.height)*.095,0))}'); await wait(); await press('trigger'); };
 await bar('places'); s = await st(); ok('Places opens', s.mode === 'places', s.mode); await shot('x2');

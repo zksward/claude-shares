@@ -1,0 +1,245 @@
+{
+ "sheets": {
+  "p0": [
+   [
+    {
+     "id": "dyck_kill",
+     "title": "Portrait of Mary Hill, Lady Killigrew",
+     "artist": "Anthony van Dyck",
+     "year": "1638",
+     "stretch": 0.79
+    }
+   ]
+  ],
+  "p1": [
+   [
+    {
+     "id": "wright_lake",
+     "title": "A Lake by Moonlight",
+     "artist": "Joseph Wright of Derby",
+     "year": "1780-1782"
+    },
+    {
+     "id": "aiv_storm",
+     "title": "The Storm at Cape Aya",
+     "artist": "Ivan Aivazovsky",
+     "year": "1899"
+    }
+   ],
+   [
+    {
+     "id": "land_lory",
+     "title": "Hector, Nero and Dash with the Parrot, Lory",
+     "artist": "Edwin Landseer",
+     "year": "1838"
+    },
+    {
+     "id": "law_soth",
+     "title": "Caroline Matilda Sotheron",
+     "artist": "Thomas Lawrence",
+     "year": "c. 1808"
+    }
+   ]
+  ],
+  "p2": [
+   [
+    {
+     "id": "aiv_moon",
+     "title": "Seascape with Full Moon",
+     "artist": "Ivan Aivazovsky",
+     "year": "1857",
+     "crop": [
+      0.01,
+      0.01,
+      0.985,
+      0.985
+     ]
+    },
+    {
+     "id": "kalf_ewer",
+     "title": "Still Life with Ewer, Vessels and Pomegranate",
+     "artist": "Willem Kalf",
+     "year": "mid 1640s",
+     "crop": [
+      0.01,
+      0.01,
+      0.985,
+      0.985
+     ]
+    }
+   ],
+   [
+    {
+     "id": "law_granv",
+     "title": "Lord Granville Leveson-Gower",
+     "artist": "Thomas Lawrence",
+     "year": "1804-1809"
+    },
+    {
+     "id": "fant_roses",
+     "title": "Roses in a Vase",
+     "artist": "Henri Fantin-Latour",
+     "year": "1872"
+    },
+    {
+     "id": "dyck_lanier",
+     "title": "Nicolas Lanier",
+     "artist": "Anthony van Dyck",
+     "year": "1628"
+    }
+   ]
+  ],
+  "p3": [
+   [
+    {
+     "id": "schen_read",
+     "title": "Reading by Candlelight",
+     "artist": "attributed to Petrus van Schendel",
+     "year": "by 1870",
+     "crop": [
+      0.02,
+      0.02,
+      0.97,
+      0.97
+     ]
+    },
+    {
+     "id": "dyck_blount",
+     "title": "Mountjoy Blount, Earl of Newport",
+     "artist": "Anthony van Dyck",
+     "year": "1637-1638"
+    },
+    {
+     "id": "mor_helm",
+     "title": "Portrait of a Gentleman with his Helmet on a Column Shaft",
+     "artist": "Giovanni Battista Moroni",
+     "year": "c. 1555",
+     "crop": [
+      0.01,
+      0.03,
+      0.98,
+      0.99
+     ]
+    }
+   ],
+   [
+    {
+     "id": "schen_canal",
+     "title": "Moonlight over the Canal",
+     "artist": "Petrus van Schendel",
+     "year": "1857"
+    },
+    {
+     "id": "fant_chrys",
+     "title": "Vase of Flowers",
+     "artist": "Henri Fantin-Latour",
+     "year": "1877"
+    }
+   ]
+  ],
+  "p4": [
+   [
+    {
+     "id": "cos_char",
+     "title": "Charlotte, Baroness de Ferrers",
+     "artist": "Richard Cosway",
+     "year": "18th century",
+     "crop": [
+      0.03,
+      0.03,
+      0.97,
+      0.97
+     ]
+    },
+    {
+     "id": "cos_floyd",
+     "title": "Mrs. Floyd",
+     "artist": "Richard Cosway",
+     "year": "c. 1795",
+     "crop": [
+      0.07,
+      0.035,
+      0.93,
+      0.965
+     ]
+    },
+    {
+     "id": "cos_chich",
+     "title": "Mary Henrietta Juliana Pelham, Countess of Chichester",
+     "artist": "Richard Cosway",
+     "year": "early 19th century",
+     "crop": [
+      0.03,
+      0.03,
+      0.97,
+      0.97
+     ]
+    },
+    {
+     "id": "cos_young",
+     "title": "A Young Gentleman",
+     "artist": "Richard Cosway",
+     "year": "1780",
+     "crop": [
+      0.045,
+      0.035,
+      0.955,
+      0.965
+     ]
+    }
+   ],
+   [
+    {
+     "id": "cdf_greif",
+     "title": "Greifswald in Moonlight",
+     "artist": "Caspar David Friedrich",
+     "year": "1817",
+     "crop": [
+      0.02,
+      0.02,
+      0.98,
+      0.96
+     ]
+    },
+    {
+     "id": "cdf_sea",
+     "title": "Northern Sea in the Moonlight",
+     "artist": "Caspar David Friedrich",
+     "year": "1823-1824"
+    }
+   ],
+   [
+    {
+     "id": "land_lion",
+     "title": "Lion: A Newfoundland Dog",
+     "artist": "Edwin Landseer",
+     "year": "1824"
+    },
+    {
+     "id": "kalf_naut",
+     "title": "Pronk Still Life with Holbein Bowl, Nautilus Cup and Fruit",
+     "artist": "Willem Kalf",
+     "year": "1678"
+    },
+    {
+     "id": "cdf_wood",
+     "title": "Inside the Forest in the Moonlight",
+     "artist": "Caspar David Friedrich",
+     "year": "1823-1830",
+     "crop": [
+      0.01,
+      0.01,
+      0.985,
+      0.99
+     ]
+    },
+    {
+     "id": "raeb_pring",
+     "title": "Eliza Pringle, Mrs Archibald Tod of Drygrange",
+     "artist": "Henry Raeburn",
+     "year": "1790"
+    }
+   ]
+  ]
+ }
+}

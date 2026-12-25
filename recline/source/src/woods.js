@@ -77,6 +77,7 @@ const GRADE = {
   dusk: { canopy: 0.28, land: [0.27, 0.285, 0.35], deep: 1, flat: 3, low: [0.44, 0.185, 0.10], mid: [0.165, 0.092, 0.112], high: [0.022, 0.036, 0.10], glow: [0.75, 0.28, 0.06], fog: [0.046, 0.047, 0.066], mist: 0.26, skyMist: 0.3, grey: 0.05, stars: 0.3, own: 0, seen: 1 },
   fog: { canopy: 0.6, land: [0.50, 0.54, 0.55], flat: 3, low: [0.27, 0.29, 0.305], high: [0.27, 0.29, 0.305], glow: [0, 0, 0], fog: [0.24, 0.26, 0.275], mist: 0.85, grey: 0.35, stars: 0, own: 0, seen: 1 },
   snow: { canopy: 0.65, land: [0.62, 0.68, 0.77], flat: 2.2, low: [0.36, 0.385, 0.43], high: [0.25, 0.28, 0.33], glow: [0, 0, 0], fog: [0.33, 0.355, 0.40], mist: 0.5, grey: 0.5, stars: 0, own: 0, seen: 1 },
+  night: { canopy: 0.25, land: [0.15, 0.18, 0.26], deep: 1, flat: 3, low: [0.040, 0.058, 0.098], mid: [0.020, 0.032, 0.066], high: [0.008, 0.014, 0.036], glow: [0.012, 0.018, 0.028], fog: [0.026, 0.034, 0.052], mist: 0.24, skyMist: 0.3, grey: 0.45, stars: 0.6, own: 0, seen: 1 },
 };
 
 function ground() {
