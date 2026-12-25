@@ -22,6 +22,7 @@ WebXR only works on HTTPS or localhost. To try a local copy on a Quest over USB 
 | `src/styles.js` | Rendering styles: Page, Book, Screen |
 | `src/places.js` | The gallery of environments |
 | `src/photo-place.js` | Path-traced rooms: layers of light, depth, rain and lightning, blended live |
+| `src/midnight.js`, `src/midnight/` | The Midnight library: a real 3D room with its light worked out ahead of time, flying books and fireflies |
 | `src/moods.js` | Moods: how each one lights a place, its weather and its sounds |
 | `src/ambience.js` | Synthesised rain, wind, thunder, crickets, birds and fire, and the recorded piano |
 | `src/photo-place.js`, `src/woods.js` | Rendered rooms and photographed woods, with their seats |

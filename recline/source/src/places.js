@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { photoPlace } from './photo-place.js';
 import { woods } from './woods.js';
+import { midnight } from './midnight.js';
 
 const NOISE = /* glsl */`
 varying vec3 vDir;
@@ -295,6 +296,7 @@ const LONDON = [
 
 // `mood` is what a place opens with until the reader picks one; `hearth` places have a fire to hear.
 export const PLACES = {
+  midnight: { label: 'Midnight library', mood: 'dusk', build: () => midnight('./places/midnight-library') },
   storm: { label: 'Storm window', mood: 'storm', build: () => photoPlace('./places/storm-window') },
   library: { draft: true, label: 'Castle library', mood: 'storm', build: () => photoPlace('./places/castle-library') },
   hall: { draft: true, label: 'Great hall', mood: 'dusk', build: () => photoPlace('./places/great-hall') },

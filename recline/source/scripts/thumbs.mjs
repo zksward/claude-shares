@@ -10,7 +10,8 @@ await page.click('#shelf .open');
 await page.waitForFunction(() => window.__app().reader?.body);
 await page.waitForTimeout(500);
 const shots = [];
-for (const id of await page.evaluate(() => window.__app().places)) {
+const only = process.argv.slice(2); // npm run thumbs -- midnight
+for (const id of only.length ? only : await page.evaluate(() => window.__app().places)) {
   const url = await page.evaluate(async (name) => {
     const { reader: r } = window.__app();
     r.set({ place: name, mood: null, seats: {} });
@@ -24,6 +25,7 @@ for (const id of await page.evaluate(() => window.__app().places)) {
     r.camera.rotation.set(0.06, 0, 0);
     r.camera.fov = 58;
     r.camera.updateProjectionMatrix();
+    userData.tick?.(r.camera.matrixWorld);
     r.renderer.render(r.scene, r.camera);
     return r.renderer.domElement.toDataURL('image/jpeg', 0.86);
   }, id);

@@ -197,7 +197,7 @@ export class Reader {
     const room = this.places.current?.userData;
     if (!room?.move) return;
     room.info.then(() => { if (this.mode === 'places') { this.menu.draw(); this.dirty = true; } }, () => {});
-    room.move(this.settings.seats[this.settings.place] ?? 0, this.mood).catch((e) => console.error('This place could not be loaded', e));
+    room.move(this.settings.seats[this.settings.place] ?? 0, this.mood, this.renderer).catch((e) => console.error('This place could not be loaded', e));
   }
 
   // ---- Controls ---------------------------------------------------------------------------
@@ -651,7 +651,8 @@ export class Reader {
   }
 
   tick(time, frame) {
-    const dt = Math.min(0.05, (time - (this.lastTime ?? time)) / 1000);
+    const gap = (time - (this.lastTime ?? time)) / 1000;
+    const dt = Math.min(0.05, gap);
     this.lastTime = time;
     if (this.session && frame) {
       const pose = frame.getViewerPose(this.renderer.xr.getReferenceSpace());
@@ -670,6 +671,9 @@ export class Reader {
     // On a monitor, only draw when something changed.
     if (!this.session && !this.dirty && (this.resting || !this.places.seated)) return; // a rendered room is always moving
     this.dirty = false;
+    const room = this.places.current?.userData;
+    room?.tick?.(this.head, gap, this.session);
+    if (this.session && this.renderer.xr.getFoveation() !== (room?.foveation ?? 0)) this.renderer.xr.setFoveation(room?.foveation ?? 0);
     this.renderer.render(this.scene, this.camera);
   }
 
