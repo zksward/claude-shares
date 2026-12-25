@@ -449,8 +449,9 @@ export function photoPlace(dir) {
     return () => {
       uniforms.tView.value = picture;
       if (storm) Object.assign(uniforms.tStorm, { value: storm }), Object.assign(uniforms.tTrees, { value: trees }), Object.assign(uniforms.tBolts, { value: bolts });
-      uniforms.uWarm.value = meta.warm * m.warm;
-      if (m.sky) uniforms.uSky.value.set(...m.sky).multiplyScalar(meta.day ?? 1);
+      const tune = meta.tune?.[id] ?? {}; // a room may want less firelight, or more daylight, in one mood
+      uniforms.uWarm.value = meta.warm * m.warm * (tune.warm ?? 1);
+      if (m.sky) uniforms.uSky.value.set(...m.sky).multiplyScalar((meta.day ?? 1) * (tune.sky ?? 1));
       else uniforms.uSky.value.set(...meta.night).multiplyScalar(meta.ambient);
       uniforms.uSun.value.set(...(m.sun ?? [0, 0, 0]));
       uniforms.uSeen.value = m.view ? m.seen : 0;

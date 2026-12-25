@@ -4,7 +4,7 @@ set -e
 out="$1/recline"
 npx vite build
 # A place still marked as a draft must not go out.
-for id in castle-library:library great-hall:hall dark-manor:manor; do
+for id in castle-library:library great-hall:hall dark-manor:manor witch-cottage:cottage ski-chalet:chalet; do
   grep -q "  ${id#*:}: { draft" src/places.js && rm -rf "dist/places/${id%:*}"
 done
 rm -rf "$out/assets" "$out/source" "$out/places"

@@ -64,9 +64,10 @@ def tall_window(m, place, cx, half, z0, z1, nx, bars, deep=.5):
         p, q = place(u0, d0, a), place(u1, d1, c)
         return box(name, [min(i, j) for i, j in zip(p, q)], [max(i, j) for i, j in zip(p, q)], mat, bev)
     g = deep - .12
+    reveal, lip = m.get('reveal', m['stone']), m.get('lip', -.012)  # the surround stands proud of the wall, or hides just behind it
     for s in (-1, 1):
-        b('jamb', cx + s * half, cx + s * (half + .3), 0, deep + .1, z0 - .3, z1 + .3, m['stone'])
-    b('head', cx - half, cx + half, 0, deep + .1, z1, z1 + .3, m['stone'])
+        b('jamb', cx + s * half, cx + s * (half + .3), lip, deep + .1, z0 - .3, z1 + .3, reveal)
+    b('head', cx - half - .3, cx + half + .3, lip, deep + .1, z1, z1 + .3, reveal)
     b('sill', cx - half - .06, cx + half + .06, -.05, deep + .1, z0 - .09, z0, m['stone'], .012)
     lw = 2 * half / nx
     zs = [z0] + bars + [z1]

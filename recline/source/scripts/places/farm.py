@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument('work')
 ap.add_argument('--samples', default='96')
-ap.add_argument('--places', default='storm_window,castle_library,great_hall,dark_manor')
+ap.add_argument('--places', default='storm_window,castle_library,great_hall,dark_manor,witch_cottage,ski_chalet')
 a = ap.parse_args()
 os.makedirs(a.work, exist_ok=True)
 env = {**os.environ, 'PLACE_TMP': a.work}

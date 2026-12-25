@@ -253,6 +253,8 @@ if 'mask' in layers:
     nt.links.new(em.outputs[0], out.inputs[0])
     for x in bpy.data.objects:
         x.pass_index = 1 if x.get('pane') else 0
+        if x.get('ghost'):  # smoke and blown glass: what lies beyond them is what counts
+            x.hide_render = True
     vl.material_override = m
     c.use_denoising = False
     c.use_adaptive_sampling = False
