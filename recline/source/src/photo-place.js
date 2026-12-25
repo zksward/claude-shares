@@ -1,13 +1,14 @@
-// Path-traced surroundings. A room is rendered ahead of time (scripts/places) from the reader's seat into separate
+// Path-traced surroundings. A room is rendered ahead of time (scripts/places) from each of its seats into separate
 // layers of light, and blended live here: lamplight can flicker, and lightning can light the room, without real-time
 // lighting. The picture is wrapped on a mesh shaped by its own depth, so both eyes and small head movements see true
 // parallax. What is outside the window is drawn live, through rain on the glass.
 import * as THREE from 'three';
 import { thunder } from './ambience.js';
+import { MOODS } from './moods.js';
 
 export const EYE = 1.25; // height of the seat's eye point in the rendered rooms
 
-const VERT = /* glsl */`
+export const VERT = /* glsl */`
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vRay;
 uniform vec3 uCam;
 void main(){
@@ -15,12 +16,14 @@ void main(){
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
 }`;
 
-const FRAG = /* glsl */`
+// Noise, the layers' encoding, the storm and whatever falls from the sky: shared with woods.js.
+export const WEATHER = /* glsl */`
 precision highp float;
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vRay;
-uniform sampler2D tWarm, tSky, tMask, tStorm, tBolts;
+uniform sampler2D tWarm, tSky, tSun, tMask, tStorm, tBolts, tTrees, tView;
 uniform vec4 uMaskRect, uPane, uRows, uFlash, uBolt;
-uniform float uTime, uWarm, uAmbient;
+uniform float uTime, uWarm, uAmbient, uFade, uSeen, uWet, uRain, uSnow;
+uniform vec3 uSky, uSun;
 uniform vec3 uCam;
 
 float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
@@ -30,13 +33,14 @@ float noise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + 1.), f.x), f.y);
 }
+vec3 tone(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 // The layers hold x / (1 + x), gamma encoded: fine steps in the shadows, and room for a flame.
 vec3 light(vec3 t){ vec3 x = pow(t, vec3(2.2)); return x / max(1. - x, .004); }
 
 vec2 toUv(vec3 d){ return vec2(atan(d.x, -d.z) / 6.2831853 + .5, asin(clamp(d.y, -1., 1.)) / 3.14159265 + .5); }
 
-#ifdef STORM
-// The storm in direction d (any length). lod blurs it. The picture holds cloud brightness in red and open sky in green.
+// The storm in direction d (any length). lod blurs it. The trees stand in three depths, each with more
+// rain in front of it than the one before.
 vec3 storm(vec3 d, float lod){
   d = normalize(d);
   float az = atan(d.x, -d.z);
@@ -45,26 +49,28 @@ vec3 storm(vec3 d, float lod){
   uv.x = az / 6.2831853 + .5;
   vec4 t = textureLod(tStorm, uv, lod);
   float cloud = t.r * t.r;
-  float open = up > 0. ? t.g : 0.;
   // Lightning inside the cloud: brightest around the strike, picking out the shapes of the clouds.
   float da = az - uFlash.y;
   float near = exp(-da * da * 2.6) * exp(-pow(max(up - .28, 0.) * 2.1, 2.));
   vec3 cold = vec3(.70, .80, 1.);
-  float strike = uFlash.x * (.24 + 1.5 * near);
+  float strike = uFlash.x * (.20 + 1.5 * near);
   vec3 skyc = (cloud * .85 + .035) * vec3(.52, .74, 1.05) * uAmbient + cold * (cloud * 3.6 + cloud * cloud * 9. + .06) * strike;
   if (uBolt.x > 0.) {
     vec2 b = vec2((az - uBolt.y) / .34 + .5, up / .55);
     if (b.x > 0. && b.x < 1. && b.y > 0. && b.y < 1.) {
       float v = textureLod(tBolts, vec2((b.x + uBolt.z) / 3., b.y), lod * .4).r;
-      skyc += cold * (v * v * 30. + v * 1.2) * uBolt.x;
+      skyc += cold * (v * v * 45. + v * 2.2) * uBolt.x;
     }
   }
   // Rain hangs in the air: everything far off sinks into it, and it lights up with the flash.
-  vec3 haze = vec3(.030, .043, .062) * uAmbient + cold * .30 * strike;
-  float far = exp(-max(up, 0.) * 26.);
-  vec3 c = mix(skyc, haze * 1.15, far * .55);
-  vec3 trees = haze * mix(.20, .62, far);
-  c = mix(trees, c, smoothstep(.25, .75, open));
+  vec3 haze = vec3(.030, .043, .062) * uAmbient + cold * .22 * strike;
+  vec3 c = mix(skyc, haze * 1.15, exp(-max(up, 0.) * 26.) * .34);
+  float lift = clamp((up + .1) * 1.6, 0., 1.);
+  float gust = noise(vec2(uTime * .35, az * 1.5)) * lift;
+  vec2 sway = vec2((sin(uTime * 1.1 + up * 6.) * .5 + sin(uTime * 2.7 + up * 17. + az * 9.) * .25) * .010 * gust, 0.);
+  vec2 q = vec2(az / 2.617994 + .5, (up + .1047) / .872665);
+  bool wood = abs(q.x - .5) < .495 && q.y > 0. && q.y < 1.;
+  if (wood && up > -.012) c = mix(c, haze * .42, textureLod(tTrees, q + sway * .2, lod * .8).r);
   // A lawn running down to the trees, wet enough to shine a little.
   if (up < 0.) {
     float dist = 1.6 / max(-d.y, .004); // the window stands a little above the garden
@@ -73,15 +79,65 @@ vec3 storm(vec3 d, float lod){
     vec3 lawn = haze * (.16 + .26 * grass);
     c = mix(lawn, haze * .72, smoothstep(8., 90., dist));
   }
-  // Nearer trees, stirred by the wind: the same skyline seen larger, from another side.
-  float sway = sin(uTime * .9 + az * 5.) * .0035 + sin(uTime * 2.3 + az * 13.) * .0014;
-  vec2 q = vec2(fract((az * .42 + sway * smoothstep(.0, .3, up)) / 6.2831853 + .27), (up + .055) * .62 / 3.14159265 + .5);
-  float clump = smoothstep(.15, .5, abs(az + .08 + .12 * sin(az * 9.))); // leave the middle open
-  float wood = (1. - smoothstep(.3, .7, textureLod(tStorm, q, max(0., lod - 1.4)).g)) * clump * smoothstep(-.050, -.035, up);
-  c = mix(c, haze * .10, wood);
+  if (wood) {
+    c = mix(c, haze * .17, textureLod(tTrees, q + sway * .5, lod * .8).g);
+    c = mix(c, haze * .04, textureLod(tTrees, q + sway, lod * .7).b);
+  }
   return c;
 }
 
+// Whatever is out there: the live storm, or a photographed landscape in calmer moods.
+vec3 scene(vec3 d, float lod){
+  if (uSeen <= 0.) return storm(d, lod);
+  d = normalize(d);
+  vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5, (asin(clamp(d.y, -1., 1.)) * 57.29578 + 20.) / 110.);
+  return light(textureLod(tView, vec2(uv.x, clamp(uv.y, .002, .998)), lod).rgb) * uSeen;
+}
+
+// Rain in the air, seen best when lightning is behind it.
+float rainfall(vec3 ray){
+  vec2 k = vec2(atan(ray.x, -ray.z), ray.y / length(ray.xz));
+  float fall = 0.;
+  for (int n = 0; n < 3; n++) {
+    float f = float(n);
+    vec2 g = vec2((k.x + k.y * (.05 + .02 * f)) * (70. + 45. * f), k.y * (3.2 + f) + uTime * (5.2 - f * .8));
+    float id = floor(g.x);
+    g.y += h1(id + f * 31.) * 7.;
+    float cell = h2(vec2(id, floor(g.y)) + f * 7.);
+    float y = fract(g.y);
+    fall += step(.55, cell) * smoothstep(.5, .1, abs(fract(g.x) - .5)) * smoothstep(0., .5, y) * smoothstep(1., .6, y) * (.5 - .12 * f);
+  }
+  return fall * smoothstep(3., 1.2, abs(k.y));
+}
+
+// Snow: soft flakes in five depths, the nearer ones larger and quicker, all wandering as they come down.
+float snowfall(vec3 ray){
+  vec2 k = vec2(atan(ray.x, -ray.z), ray.y / length(ray.xz));
+  float c = 0.;
+  for (int n = 0; n < 5; n++) {
+    float f = float(n);
+    float s = 9. + 8. * f;
+    vec2 g = vec2(k.x * s + .5 * sin(uTime * (.35 + .07 * f) + k.y * 3. + f * 2.) + uTime * .12, k.y * s + uTime * (1.0 + .25 * f));
+    vec2 id = floor(g);
+    vec3 r = h3(id + f * 19.);
+    float d = length(fract(g) - .5 - (r.xy - .5) * .6);
+    float rad = .05 + .07 * r.z;
+    c += step(.35, r.z) * smoothstep(rad, rad * .25, d) * (.9 - .13 * f);
+  }
+  return c * smoothstep(4., 1.5, abs(k.y));
+}
+
+vec3 weather(vec3 c, vec3 ray){
+  vec3 haze = scene(vec3(ray.x, .25 * length(ray.xz), ray.z), 6.);
+  if (uRain > 0.) c += haze * rainfall(ray) * .16 * uRain;
+  if (uSnow > 0.) c = mix(c, haze * 1.15 + .12, min(1., snowfall(ray)) * .85 * uSnow);
+  return c;
+}
+
+`;
+
+const FRAG = /* glsl */`${WEATHER}
+#ifdef PANE
 // Drops clinging to the pane. p in metres; returns slope in xy and cover in z.
 vec3 beads(vec2 p, float px, float size, float seed, float keep){
   vec2 g = p / size, id = floor(g);
@@ -89,16 +145,16 @@ vec3 beads(vec2 p, float px, float size, float seed, float keep){
   vec3 r = h3(id + seed);
   float age = fract(uTime * (.012 + .02 * r.z) + r.x * 7.);
   float live = step(1. - keep, fract(r.y * 17.3 + floor(uTime * (.012 + .02 * r.z) + r.x * 7.) * .37));
-  float rad = (.07 + .33 * r.z * r.z * r.z) * smoothstep(0., .12, age) * (1. - smoothstep(.93, 1., age));
+  float rad = (.10 + .30 * r.z * r.z) * smoothstep(0., .12, age) * (1. - smoothstep(.93, 1., age));
   vec2 c = .5 + (r.xy - .5) * (1. - 2. * rad) * .9;
   vec2 q = (fract(g) - c) / max(rad, .001);
   q.y *= q.y > 0. ? .78 : 1.05;
   q.x += .15 * sin(r.x * 40. + q.y * 2.);
-  q += (vec2(noise(p / size * 5. + 9.), noise(p / size * 5. + 31.)) - .5) * .55; // never a perfect circle
+  q += (vec2(noise(p / size * 5. + 9.), noise(p / size * 5. + 31.)) - .5) * .34; // never a perfect circle
   float l = length(q);
   float aa = clamp(px / (rad * size + 1e-5), .15, .8);
   float m = (1. - smoothstep(1. - aa, 1. + aa * .4, l)) * live;
-  return vec3(q * l, m * smoothstep(.45, 1.3, rad * size / px));
+  return vec3(q * l, m * smoothstep(.9, 2.2, rad * size / px));
 }
 
 // Drops that gather, let go and run, each leaving a wet track.
@@ -114,7 +170,7 @@ vec4 runner(vec2 p, float w, float seed){
   float lane = floor((p.y + fall) / H - r.y * 5.);
   float cx = (.5 + .30 * (h1(col * 3.7 + lane) - .5) + .10 * sin(p.y * 31. + r.x * 20.) + .05 * sin(p.y * 83. + r.y * 9.)) * w;
   float dx = p.x - col * w - cx;
-  float on = step(.22, h1(col * 9.1 + lane * 5.3 + seed));
+  float on = step(.12, h1(col * 9.1 + lane * 5.3 + seed));
   float R = .0060 + .0034 * r.z;
   vec2 q = vec2(dx, back - R) / R;
   q.y *= q.y > 0. ? .62 : 1.;
@@ -132,7 +188,7 @@ vec4 runner(vec2 p, float w, float seed){
   return vec4(n.xy, max(head, bead) * on, track * on);
 }
 
-vec3 outside(vec3 ray){
+vec3 pane(vec3 ray){
   float t = (uPane.x - uCam.z) / ray.z;
   vec2 p = (uCam + ray * t).xy;
   // Old hand-blown glass: every quarry sits at its own slight angle and bends the view differently.
@@ -143,16 +199,17 @@ vec3 outside(vec3 ray){
   float dz = (lw - 2. * uPane.w) / 4. * 1.42;
   float v = (p.y - mix(uRows.x, uRows.z, top)) / dz;
   vec2 q = floor(vec2(v - u, v + u)) + i * 13. + top * 57.;
-  vec2 tilt = (h3(q).xy - .5) * .014 + (vec2(noise(p * 21.), noise(p * 21. + 40.)) - .5) * .022;
+  vec2 tilt = (h3(q).xy - .5) * .014 + (vec2(noise(p * 21.), noise(p * 21. + 40.)) - .5) * .009;
 
+  if (uWet <= 0.) return weather(scene(ray + vec3(tilt * .35, 0.) * -ray.z, .2), ray);
   float px = length(fwidth(p)) * .7;
   // Distance to the nearest lead, and to the lower leads where water gathers.
   vec2 e = fract(vec2(v - u, v + u));
   float quarry = (lw - 2. * uPane.w) / 4. * .8176; // height of a unit cell, measured across the lead
   float lead = min(min(e.x, 1. - e.x), min(e.y, 1. - e.y)) * quarry - .0042;
   float low = min(e.x, e.y) * quarry - .0042;
-  vec3 a = beads(p, px, .030, 3., .60), b = beads(p + .37, px, .016, 11., .5);
-  vec4 r = runner(p, .053, 5.), s = runner(p + vec2(.021, .7), .083, 23.);
+  vec3 a = beads(p, px, .036, 3., .72), b = beads(p + .37, px, .019, 11., .55);
+  vec4 r = runner(p, .047, 5.), s = runner(p + vec2(.021, .7), .069, 23.);
   float wet = max(r.w, s.w);
   vec3 drop = a.z > b.z ? a : b;
   drop.z *= 1. - wet;
@@ -165,34 +222,29 @@ vec3 outside(vec3 ray){
   drop = mix(drop, vec3((noise(p * 90.) - .5) * .8, .9 - 1.7 * low / pool, 1.), held * .85);
   float mist = (.55 + .45 * noise(p * 3.)) * (1. - .85 * wet);
 
-  vec3 through = storm(ray + vec3(tilt + r.xy * r.w * .05 + s.xy * s.w * .05, 0.) * -ray.z, .6 + 2.2 * mist);
+  drop.z *= uWet;
+  mist *= uWet;
+  if (uSeen > 0.) tilt *= .35;
+  vec3 through = scene(ray + vec3(tilt + r.xy * r.w * .05 + s.xy * s.w * .05, 0.) * -ray.z, .6 + 2.2 * mist);
   through *= 1. - .10 * mist;
   // A drop is a tiny lens: the scene upside down, dark at its rim.
-  vec3 lens = storm(vec3(ray.x / -ray.z - drop.x * .95, ray.y / -ray.z - drop.y * .75 + .16, -1.), 2.6);
+  vec3 lens = scene(vec3(ray.x / -ray.z - drop.x * .95, ray.y / -ray.z - drop.y * .75 + .16, -1.), 2.6);
   float rim = smoothstep(1.05, .35, length(drop.xy));
   lens *= .62 + .55 * rim;
   lens += vec3(1., .5, .2) * .035 * smoothstep(.16, .0, length(drop.xy - vec2(.38, -.42))) * uWarm;
-  vec3 c = mix(through, lens, drop.z);
+  vec3 c = mix(through, min(lens, through * 2.2 + .03), drop.z * .85); // water shows by bending the view, not by glowing
 
-  // Rain in the air outside, seen best when the lightning is behind it.
-  vec2 k = vec2(atan(ray.x, -ray.z), ray.y / -ray.z);
-  float fall = 0.;
-  for (int n = 0; n < 3; n++) {
-    float f = float(n);
-    vec2 g = vec2((k.x + k.y * (.05 + .02 * f)) * (70. + 45. * f), k.y * (3.2 + f) + uTime * (5.2 - f * .8));
-    float id = floor(g.x);
-    g.y += h1(id + f * 31.) * 7.;
-    float cell = h2(vec2(id, floor(g.y)) + f * 7.);
-    float y = fract(g.y);
-    fall += step(.55, cell) * smoothstep(.5, .1, abs(fract(g.x) - .5)) * smoothstep(0., .5, y) * smoothstep(1., .6, y) * (.5 - .12 * f);
-  }
-  c += storm(vec3(ray.x, .25 * -ray.z, ray.z), 6.) * fall * .16 * (1. - drop.z);
-  return c;
+  return mix(weather(c, ray), c, drop.z);
 }
-
 #endif
 
-vec3 tone(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+vec3 outside(vec3 ray){
+#ifdef PANE
+  return pane(ray);
+#else
+  return weather(scene(ray + (vec3(noise(ray.xy * 60.), noise(ray.yz * 60. + 9.), 0.) - .5) * .0025 * length(ray), .3), ray);
+#endif
+}
 
 void main(){
   vec3 ray = normalize(vRay);
@@ -200,22 +252,23 @@ void main(){
   float f = uTime * 1.7;
   float flicker = 1. + .05 * (noise(vec2(f, 1.)) - .5) + .05 * (noise(vec2(f * 2.9, 7.)) - .5) * sin(vUv.x * 25. + 2.);
   vec3 warm = light(texture2D(tWarm, vUv).rgb) * uWarm * flicker;
-  vec3 sky = light(texture2D(tSky, vUv).rgb) * (uAmbient + uFlash.x * uFlash.z * vec3(.85, .95, 1.1));
+  vec3 sky = light(texture2D(tSky, vUv).rgb) * (uSky + uFlash.x * uFlash.z * vec3(.85, .95, 1.1));
   vec3 c = warm + sky;
-#ifdef STORM
+  if (uSun.r > 0.) c += light(texture2D(tSun, vUv).rgb) * uSun;
+#ifdef GLASS
   vec2 m = (vUv - uMaskRect.xy) / uMaskRect.zw;
   if (m.x > 0. && m.x < 1. && m.y > 0. && m.y < 1.) {
     float glass = texture2D(tMask, m).r;
     if (glass > .004) c += outside(ray) * glass;
   }
 #endif
-  c = pow(tone(c), vec3(1. / 2.2));
+  c = pow(tone(c * uFade), vec3(1. / 2.2));
   c += (h2(gl_FragCoord.xy) - .5) / 255. * 1.6;
   gl_FragColor = vec4(c, 1.);
 }`;
 
 const loader = new THREE.TextureLoader();
-async function load(url, { format, filter = true, wrap } = {}) {
+export async function load(url, { format, filter = true, wrap } = {}) {
   const t = await loader.loadAsync(url);
   t.colorSpace = THREE.NoColorSpace;
   if (format) t.format = format;
@@ -245,7 +298,7 @@ function shell(depth, dw, dh) {
       const lon = (u - 0.5) * Math.PI * 2;
       const lat = (0.5 - v) * Math.PI;
       pos[n * 3] = Math.sin(lon) * Math.cos(lat) * d;
-      pos[n * 3 + 1] = Math.sin(lat) * d + EYE;
+      pos[n * 3 + 1] = Math.sin(lat) * d;
       pos[n * 3 + 2] = -Math.cos(lon) * Math.cos(lat) * d;
       uv[n * 2] = u;
       uv[n * 2 + 1] = 1 - v;
@@ -268,11 +321,12 @@ function shell(depth, dw, dh) {
 }
 
 /** Timing of the storm. Flashes are soft and never faster than about three a second. */
-function weather(u) {
+export function lightning(u) {
   let next = 4;
   let pulses = [];
   let start = 0;
-  return (t) => {
+  return (t, on) => {
+    if (!on) { next = Math.max(next, t + 4); u.uFlash.value.x = u.uBolt.value.x = 0; pulses = []; return; }
     if (t > next) {
       start = t;
       const n = 1 + Math.floor(Math.random() * 3);
@@ -295,42 +349,135 @@ function weather(u) {
   };
 }
 
+const shared = new Map();
+/** Pictures of the outdoors, used by every room that has a window. */
+export const view = (name) => {
+  if (!shared.has(name)) shared.set(name, load(`./views/${name}.webp`, { wrap: true }));
+  return shared.get(name);
+};
+
+export const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+blank.needsUpdate = true;
+export const settle = (x, to, k) => x + (to - x) * k;
+
+/**
+ * A rendered room. `userData.photo` tells the reader to keep the room around the seat it was pictured from.
+ * `userData.move(seat, mood)` changes either and resolves once it shows; `userData.seats` holds their names after `ready`.
+ */
 export function photoPlace(dir) {
   const room = new THREE.Group();
-  room.userData.photo = true; // the reader is kept in the seat it was rendered from
-  room.userData.ready = (async () => {
-    const meta = await (await fetch(`${dir}/place.json`)).json();
-    const [warm, sky, depth] = await Promise.all([
-      load(`${dir}/warm.webp`), load(`${dir}/sky.webp`), fetch(`${dir}/depth.bin`).then((r) => r.arrayBuffer()),
-    ]);
-    const live = meta.pane && await Promise.all([
-      load(`${dir}/mask.webp`, { format: THREE.RedFormat }), load(`${dir}/storm.webp`, { wrap: true }), load(`${dir}/bolts.webp`, { format: THREE.RedFormat }),
-    ]);
-    const metres = Float32Array.from(new Uint16Array(depth), (v) => v / 4096);
-    const uniforms = {
-      tWarm: { value: warm }, tSky: { value: sky },
-      uFlash: { value: new THREE.Vector4(0, 0, meta.flash, 0) }, uBolt: { value: new THREE.Vector4() },
-      uTime: { value: 0 }, uWarm: { value: meta.warm }, uAmbient: { value: meta.ambient }, uCam: { value: new THREE.Vector3() },
-    };
-    if (live) {
-      ['tMask', 'tStorm', 'tBolts'].forEach((k, i) => { uniforms[k] = { value: live[i] }; });
-      for (const [k, v] of [['uMaskRect', meta.mask], ['uPane', meta.pane], ['uRows', meta.rows]]) uniforms[k] = { value: new THREE.Vector4(...v) };
+  const { userData } = room;
+  userData.photo = true;
+  const uniforms = {
+    tWarm: { value: blank }, tSky: { value: blank }, tSun: { value: blank }, tMask: { value: blank },
+    tStorm: { value: blank }, tTrees: { value: blank }, tBolts: { value: blank }, tView: { value: blank },
+    uFlash: { value: new THREE.Vector4() }, uBolt: { value: new THREE.Vector4() },
+    uMaskRect: { value: new THREE.Vector4() }, uPane: { value: new THREE.Vector4() }, uRows: { value: new THREE.Vector4() },
+    uTime: { value: 0 }, uWarm: { value: 1 }, uAmbient: { value: 1 }, uFade: { value: 0 },
+    uSeen: { value: 0 }, uWet: { value: 1 }, uRain: { value: 1 }, uSnow: { value: 0 },
+    uSky: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() },
+  };
+  userData.uniforms = uniforms;
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), null);
+  mesh.matrixAutoUpdate = false;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10;
+  mesh.visible = false;
+  room.add(mesh);
+  const step = lightning(uniforms);
+  const inverse = new THREE.Matrix4();
+  let meta;
+  let sat = null;
+  let mood = null;
+  let turn = 0;
+  let fade = 1;
+  let last = 0;
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    const t = userData.clock ?? performance.now() / 1000;
+    if (t !== last) {
+      uniforms.uFade.value = userData.clock != null ? 1 : settle(uniforms.uFade.value, fade, 1 - Math.exp(-Math.min(0.1, t - last) * 7));
+      last = t;
     }
-    const mesh = new THREE.Mesh(shell(metres, meta.depth[0], meta.depth[1]), new THREE.ShaderMaterial({ defines: live ? { STORM: 1 } : {}, vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.DoubleSide, depthTest: true, depthWrite: true }));
-    mesh.frustumCulled = false;
-    mesh.renderOrder = -10;
-    const step = weather(uniforms);
-    const inverse = new THREE.Matrix4();
-    mesh.onBeforeRender = (renderer, _scene, camera) => {
-      const t = room.userData.clock ?? performance.now() / 1000;
-      uniforms.uTime.value = t % 3600;
-      if (live && room.userData.clock == null) step(t);
-      uniforms.uCam.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
-      mesh.material.uniformsNeedUpdate = true;
-    };
-    mesh.onAfterRender = (renderer) => renderer.clearDepth(); // the page is always in front of the room
-    room.userData.uniforms = uniforms;
-    room.add(mesh);
+    uniforms.uTime.value = t % 3600;
+    if (userData.clock == null) step(t, MOODS[mood]?.flash);
+    uniforms.uCam.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
+    mesh.material.uniformsNeedUpdate = true;
+  };
+  mesh.onAfterRender = (renderer) => renderer.clearDepth(); // the page is always in front of the room
+
+  userData.info = (async () => {
+    meta = await (await fetch(`${dir}/place.json`)).json();
+    userData.seats = meta.seats.map((s) => s.label);
+    if (meta.pane) uniforms.uPane.value.set(...meta.pane);
+    if (meta.rows) uniforms.uRows.value.set(...meta.rows);
+    uniforms.uAmbient.value = meta.ambient;
+    mesh.material = new THREE.ShaderMaterial({
+      defines: { ...(meta.seats.some((s) => s.mask) && { GLASS: 1 }), ...(meta.pane && { PANE: 1 }) },
+      vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.DoubleSide,
+    });
   })();
+
+  async function sit(k) {
+    const s = meta.seats[k];
+    const at = `${dir}/${s.dir}`;
+    const [warm, sky, sun, mask, depth] = await Promise.all([
+      load(`${at}/warm.webp`), load(`${at}/sky.webp`), load(`${at}/sun.webp`),
+      s.mask ? load(`${at}/mask.webp`, { format: THREE.RedFormat }) : blank,
+      fetch(`${at}/depth.bin`).then((r) => r.arrayBuffer()),
+    ]);
+    return () => {
+      for (const [key, v] of [['tWarm', warm], ['tSky', sky], ['tSun', sun], ['tMask', mask]]) {
+        if (uniforms[key].value !== blank) uniforms[key].value.dispose();
+        uniforms[key].value = v;
+      }
+      if (s.mask) uniforms.uMaskRect.value.set(...s.mask);
+      const place = new THREE.Matrix4().makeRotationY(-s.turn * Math.PI / 180).setPosition(...s.at);
+      mesh.geometry.dispose();
+      mesh.geometry = shell(Float32Array.from(new Uint16Array(depth), (v) => v / 4096), ...meta.depth).applyMatrix4(place);
+      mesh.matrix.makeTranslation(0, EYE, 0).multiply(place.invert());
+      mesh.matrixWorldNeedsUpdate = true;
+      sat = k;
+      mesh.visible = true;
+    };
+  }
+
+  async function feel(id) {
+    const m = MOODS[id];
+    const [picture, storm, trees, bolts] = await Promise.all(
+      m.view ? [view(m.view)] : [blank, view('storm'), view('trees'), view('bolts')],
+    );
+    return () => {
+      uniforms.tView.value = picture;
+      if (storm) Object.assign(uniforms.tStorm, { value: storm }), Object.assign(uniforms.tTrees, { value: trees }), Object.assign(uniforms.tBolts, { value: bolts });
+      uniforms.uWarm.value = meta.warm * m.warm;
+      if (m.sky) uniforms.uSky.value.set(...m.sky).multiplyScalar(meta.day ?? 1);
+      else uniforms.uSky.value.set(...meta.night).multiplyScalar(meta.ambient);
+      uniforms.uSun.value.set(...(m.sun ?? [0, 0, 0]));
+      uniforms.uSeen.value = m.view ? m.seen : 0;
+      uniforms.uWet.value = m.wet;
+      uniforms.uRain.value = m.rain;
+      uniforms.uSnow.value = m.snow;
+      uniforms.uFlash.value.z = meta.flash;
+      mood = id;
+    };
+  }
+
+  /** Dims the room, changes seat or weather, and brings it back. The latest request wins. */
+  userData.move = async (k, id) => {
+    const mine = ++turn;
+    await userData.info;
+    k = Math.min(k, meta.seats.length - 1);
+    if (mine !== turn || (k === sat && id === mood)) return;
+    const jobs = await Promise.all([k !== sat && sit(k), id !== mood && feel(id)]);
+    if (mine !== turn) { return; }
+    if (sat !== null) {
+      fade = 0;
+      await new Promise((r) => setTimeout(r, 350));
+      if (mine !== turn) { fade = 1; return; }
+    }
+    for (const apply of jobs) if (apply) apply();
+    userData.now = { seat: k, mood: id };
+    fade = 1;
+  };
   return room;
 }

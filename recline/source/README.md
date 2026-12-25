@@ -22,7 +22,9 @@ WebXR only works on HTTPS or localhost. To try a local copy on a Quest over USB 
 | `src/styles.js` | Rendering styles: Page, Book, Screen |
 | `src/places.js` | The gallery of environments |
 | `src/photo-place.js` | Path-traced rooms: layers of light, depth, rain and lightning, blended live |
-| `src/ambience.js` | Synthesised rain and thunder |
+| `src/moods.js` | Moods: how each one lights a place, its weather and its sounds |
+| `src/ambience.js` | Synthesised rain, wind, thunder, crickets, birds and fire, and the recorded piano |
+| `src/photo-place.js`, `src/woods.js` | Rendered rooms and photographed woods, with their seats |
 | `src/reader.js` | Scene, menus, controllers, hands, mouse, VR sessions |
 | `src/store.js` | Library and settings, saved in this browser |
 
@@ -32,13 +34,15 @@ place, run `npx vite --port 5199` and `npm run thumbs` to make its gallery pictu
 `npx vite --port 5199` then `npm test` drives the app in an emulated Quest 3.
 
 The sample, Moby-Dick, is public domain; `npm run sample` rebuilds it. Fonts are under the SIL Open Font License.
+The piano piece is written for this app by `scripts/sounds/piano.py` and played on samples of the Salamander Grand Piano
+by Alexander Holm (CC BY 3.0). The woods are CC0 photographs from Poly Haven, prepared by `scripts/places/woods.py`.
 
 ## Path-traced rooms
 
-`scripts/places` builds a room in Blender (`pip install bpy pillow`), renders it from the reader's seat, and packs it for
+`scripts/places` builds a room in Blender (`pip install bpy pillow`), renders it from every seat, and packs it for
 the web. Furniture and materials are CC0 scans from Poly Haven, read from the folder named by `PLACE_ASSETS`.
 
-    python scripts/places/render.py storm_window out --width 6144 --samples 24
-    python scripts/places/pack.py storm_window out public/places/storm-window
+    python scripts/places/render.py storm_window out --seats all --layers warm,sky,sun,mask --width 6144 --samples 24
+    python scripts/places/encode.py storm_window out public/places/storm-window
 
-The rendered layers are not in the published source: copy the site's `places` folder into `public/` to run it locally.
+The rendered layers are not in the published source: copy the site's `places`, `views` and `sounds` folders into `public/` to run it locally.

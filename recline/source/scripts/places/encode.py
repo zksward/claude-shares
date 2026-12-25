@@ -16,6 +16,9 @@ from PIL import Image
 name, src, web = sys.argv[1:4]
 place = importlib.import_module(name)
 GAIN = 10.0
+DAY = 0.3  # daylight is stored as if from a neutral sky of this strength, so that bright moods have fine enough steps to work with
+o = place.OUTSIDE
+NIGHT = np.array([o['strength'] * c for c in o['tint']], 'f4')
 
 
 def read(p):
@@ -43,7 +46,10 @@ for k, (x, y, z, turn, label) in enumerate(place.SEATS):
         continue
     os.makedirs(b, exist_ok=True)
     for n, q in (('warm', 92), ('sky', 90), ('sun', 90)):
-        encode(read(f'{a}/{n}.exr')).save(f'{b}/{n}.webp', quality=q, method=5)
+        layer = read(f'{a}/{n}.exr')
+        if n == 'sky':
+            layer = layer / NIGHT * DAY
+        encode(layer).save(f'{b}/{n}.webp', quality=q, method=5)
     m = read(f'{a}/mask.exr')
     h, w = m.shape[:2]
     glass = m[..., 0].clip(0, 1)
@@ -58,7 +64,7 @@ for k, (x, y, z, turn, label) in enumerate(place.SEATS):
     d = np.asarray(Image.fromarray(m[..., 1].astype('f4')).resize((dw, dh), Image.BOX))
     ((1 / np.maximum(d, 0.063) - 1) * 4096).clip(0, 65535).astype('<u2').tofile(f'{b}/depth.bin')
     seats.append(seat)
-meta = {'seats': seats, 'depth': [1024, 512], **place.LIGHT}
+meta = {'seats': seats, 'depth': [1024, 512], 'night': [round(float(v) / DAY, 5) for v in NIGHT], **place.LIGHT}
 if hasattr(place, 'PANE'):
     p = place.PANE
     meta['pane'] = [-p['y'], p['half'], p['light'], p['inset']]

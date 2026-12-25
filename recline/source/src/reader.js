@@ -6,6 +6,7 @@ import { Panel, roundedPlane, canvasTexture } from './panel.js';
 import { makePlaces, PLACES } from './places.js';
 import { EYE } from './photo-place.js';
 import * as ambience from './ambience.js';
+import { MOODS } from './moods.js';
 import { STYLES, isSpread, setPaper } from './styles.js';
 
 const thumbs = {};
@@ -183,9 +184,20 @@ export class Reader {
     this.handleHit.position.copy(this.handle.position);
     this.desk.scale.setScalar(s.scale * style.scale);
     this.places.set(this.passthrough ? null : s.place);
+    this.settle();
     this.listen();
     this.clearFloor();
     this.scene.background = this.passthrough ? null : NIGHT;
+  }
+
+  get mood() { return this.settings.mood ?? PLACES[this.settings.place].mood ?? null; }
+
+  /** Take the chosen seat, in the chosen weather. */
+  settle() {
+    const room = this.places.current?.userData;
+    if (!room?.move) return;
+    room.info.then(() => { if (this.mode === 'places') { this.menu.draw(); this.dirty = true; } }, () => {});
+    room.move(this.settings.seats[this.settings.place] ?? 0, this.mood).catch((e) => console.error('This place could not be loaded', e));
   }
 
   // ---- Controls ---------------------------------------------------------------------------
@@ -315,21 +327,33 @@ export class Reader {
         { id: 'far', label: 'Farther', act: () => this.setDistance(s.distance + 0.2) },
       ]);
     } else if (this.mode === 'places') {
-      if (PLACES[s.place].sound && !this.passthrough) {
+      if (!this.passthrough) {
         out.push({ id: 'sound', label: s.sound ? 'Sound on' : 'Sound off', on: s.sound, size: 34, x: w - m - 84 - 250, y: 30, w: 230, h: 80, act: () => this.set({ sound: !s.sound }) });
       }
       const all = Object.entries(PLACES);
-      const per = 6;
+      const per = 4;
       if (this.passthrough) label('You’re reading in your own room. These are for VR.');
+      label('Mood');
+      row(Object.entries(MOODS).map(([id, t]) => ({ id: `m-${id}`, label: t.label, size: 32, on: this.mood === id, act: () => this.set({ mood: id }) })), 78);
+      const seats = this.places.current?.userData.seats;
+      if (seats?.length > 1) {
+        const k = Math.min(s.seats[s.place] ?? 0, seats.length - 1);
+        const go = (d) => () => this.set({ seats: { ...s.seats, [s.place]: (k + d + seats.length) % seats.length } });
+        label('Seat', `${k + 1} of ${seats.length}`);
+        out.push({ id: 'seat-', label: '‹', size: 52, x: m, y, w: 90, h: 78, act: go(-1) });
+        out.push({ label: seats[k], size: 36, x: m + 100, y, w: iw - 200, h: 78 });
+        out.push({ id: 'seat+', label: '›', size: 52, x: m + iw - 90, y, w: 90, h: 78, act: go(1) });
+        y += 104;
+      }
       all.slice(this.scroll, this.scroll + per).forEach(([id, p], i) => {
         const cw = (iw - 20) / 2;
-        const ch = 270;
+        const ch = 232;
         out.push({
           id: `p-${id}`, label: p.label, image: thumbs[id], on: s.place === id, size: 34,
           x: m + (i % 2) * (cw + 20), y: y + Math.floor(i / 2) * (ch + 20), w: cw, h: ch, act: () => this.set({ place: id }),
         });
       });
-      y += 3 * 290;
+      y += 2 * 252;
       if (all.length > per) pager(all.length, per);
     } else if (this.mode === 'contents' || this.mode === 'books') {
       const per = 9;
@@ -620,7 +644,10 @@ export class Reader {
 
   listen() {
     const away = this.resting || (document.hidden && !this.session);
-    ambience.storm(!away && this.settings.sound && !this.passthrough && !!PLACES[this.settings.place].sound);
+    const place = PLACES[this.settings.place];
+    const sounds = { ...(MOODS[this.mood]?.sound) };
+    if (!place.hearth) delete sounds.hearth;
+    ambience.play(!away && this.settings.sound && !this.passthrough ? sounds : {});
   }
 
   tick(time, frame) {

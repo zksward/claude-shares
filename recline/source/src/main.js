@@ -184,7 +184,7 @@ addEventListener('keydown', (e) => {
 addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 navigator.xr?.addEventListener?.('devicechange', checkXr);
 
-if (import.meta.env.DEV) Object.assign(window, { __app: () => ({ reader, openBook, addFile, store, places: Object.keys(PLACES) }) });
+if (import.meta.env.DEV) Object.assign(window, { __app: () => ({ reader, openBook, addFile, store, places: Object.keys(PLACES).filter((id) => !PLACES[id].draft) }) });
 
 await checkXr();
 const seeded = () => { try { return !!localStorage.getItem('recline-seeded'); } catch { return false; } };

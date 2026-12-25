@@ -1,8 +1,7 @@
-// Weather sounds, synthesised so there is nothing to download: steady rain, drops on the pane, and thunder that
-// arrives after its lightning, later and duller the further off the strike.
+// Sounds for each mood. All but the piano are synthesised, so there is nothing to download: rain, wind, crickets, birds,
+// a fire, and thunder that arrives after its lightning, later and duller the further off the strike.
 let ctx;
 let out;
-let rain;
 
 function noiseBuffer(seconds, brown) {
   const b = ctx.createBuffer(2, ctx.sampleRate * seconds, ctx.sampleRate);
@@ -44,43 +43,142 @@ function tapsBuffer() {
   return b;
 }
 
-function start() {
-  ctx ??= new AudioContext();
-  ctx.resume();
-  if (rain) return;
-  out = gain(0);
-  out.connect(ctx.destination);
-  const loop = (buffer) => { const s = new AudioBufferSourceNode(ctx, { buffer, loop: true }); s.start(); return s; };
-  const white = noiseBuffer(9);
-  const brown = noiseBuffer(11, true);
-  // Heard from indoors: the hiss is dulled by the glass, with a low body of water and wind under it.
-  chain(loop(white), filter('highpass', 350), filter('lowpass', 2600), gain(0.045), out);
-  const wind = filter('lowpass', 260, 0.8);
-  const sway = new OscillatorNode(ctx, { frequency: 0.07 });
-  chain(sway, gain(110), wind.frequency);
-  sway.start();
-  chain(loop(brown), wind, gain(0.35), out);
-  chain(loop(tapsBuffer()), filter('lowpass', 3800), gain(0.16), out);
-  rain = { brown };
+function crickets() {
+  // A few individuals, each with its own pitch, pace and place in the dark.
+  const s = 13;
+  const b = ctx.createBuffer(2, ctx.sampleRate * s, ctx.sampleRate);
+  for (let k = 0; k < 7; k++) {
+    const f = 3900 + Math.random() * 900;
+    const beats = Math.round(s * (1.1 + Math.random() * 0.9)); // whole chirps per loop, so it has no seam
+    const pulses = 3 + Math.floor(Math.random() * 2);
+    const near = 0.05 + Math.random() ** 2 * 0.22;
+    const pan = Math.random();
+    for (let i = 0; i < beats; i++) {
+      if (Math.random() < 0.12) continue;
+      for (let j = 0; j < pulses; j++) {
+        const at = Math.floor(((i + 0.1 + Math.random() * 0.03) / beats) * b.length + j * 0.031 * ctx.sampleRate);
+        const n = Math.floor(0.019 * ctx.sampleRate);
+        for (let q = 0; q < n && at + q < b.length; q++) {
+          const v = near * Math.sin((q / n) * Math.PI) ** 1.5 * Math.sin((q * f * 6.283) / ctx.sampleRate) * (0.6 + j * 0.13);
+          b.getChannelData(0)[at + q] += v * Math.sqrt(1 - pan);
+          b.getChannelData(1)[at + q] += v * Math.sqrt(pan);
+        }
+      }
+    }
+  }
+  return b;
 }
 
-/** @param {boolean} on fades the weather in or out */
-export function storm(on) {
-  if (!on && !rain) return;
-  start();
-  const t = ctx.currentTime;
-  out.gain.cancelScheduledValues(t);
-  out.gain.setTargetAtTime(on ? 0.8 : 0, t, on ? 1.2 : 0.4);
-  clearTimeout(rain.rest);
-  if (!on) rain.rest = setTimeout(() => ctx.suspend(), 2500);
+function birds() {
+  // Songs are short phrases of sliding whistles, answered now and then from somewhere else in the garden.
+  const s = 31;
+  const b = ctx.createBuffer(2, ctx.sampleRate * s, ctx.sampleRate);
+  const singers = Array.from({ length: 5 }, () => ({
+    f: 2300 + Math.random() * 2600, pan: Math.random(), near: 0.05 + Math.random() * 0.14,
+    song: Array.from({ length: 3 + Math.floor(Math.random() * 5) }, () => ({ d: 0.05 + Math.random() * 0.13, gap: 0.03 + Math.random() * 0.07, a: 0.8 + Math.random() * 0.5, z: 0.75 + Math.random() * 0.6, trill: Math.random() < 0.3 })),
+  }));
+  for (const { f, pan, near, song } of singers) {
+    for (let t = Math.random() * 6; t < s - 3; t += 3.5 + Math.random() * 7) {
+      let at = t;
+      for (const n of song) {
+        const len = Math.floor(n.d * ctx.sampleRate);
+        const from = Math.floor(at * ctx.sampleRate);
+        let ph = 0;
+        for (let q = 0; q < len; q++) {
+          const x = q / len;
+          ph += (f * (n.a + (n.z - n.a) * x) * (1 + (n.trill ? 0.05 * Math.sin(x * n.d * 260) : 0)) * 6.283) / ctx.sampleRate;
+          const v = near * Math.sin(x * Math.PI) ** 1.3 * (Math.sin(ph) + 0.12 * Math.sin(ph * 2));
+          b.getChannelData(0)[from + q] += v * Math.sqrt(1 - pan);
+          b.getChannelData(1)[from + q] += v * Math.sqrt(pan);
+        }
+        at += n.d + n.gap;
+      }
+    }
+  }
+  return b;
+}
+
+function crackle() {
+  // Wood burning: scattered snaps, now and then a run of them.
+  const s = 17;
+  const b = ctx.createBuffer(2, ctx.sampleRate * s, ctx.sampleRate);
+  for (let t = 0; t < s - 0.2; t += -Math.log(1 - Math.random()) * 0.09) {
+    const burst = Math.random() < 0.07 ? 5 : 1;
+    for (let k = 0; k < burst; k++) {
+      const at = Math.floor((t + k * 0.02 * Math.random()) * ctx.sampleRate);
+      const loud = 0.03 + Math.random() ** 5 * 0.7;
+      const slow = 12 + Math.random() * 90;
+      const pan = 0.35 + Math.random() * 0.3;
+      for (let i = 0; i < 900 && at + i < b.length; i++) {
+        const v = loud * Math.exp(-i / slow) * (Math.random() * 2 - 1);
+        b.getChannelData(0)[at + i] += v * Math.sqrt(1 - pan);
+        b.getChannelData(1)[at + i] += v * Math.sqrt(pan);
+      }
+    }
+  }
+  return b;
+}
+
+const noises = {};
+const white = () => (noises.white ??= noiseBuffer(9));
+const brown = () => (noises.brown ??= noiseBuffer(11, true));
+const loop = (buffer) => { const s = new AudioBufferSourceNode(ctx, { buffer, loop: true }); s.start(); return s; };
+
+// Each part is built the first time it is needed and connects itself to the gain it is given.
+const PARTS = {
+  rain(to) { // heard from indoors: the hiss is dulled by the glass
+    chain(loop(white()), filter('highpass', 350), filter('lowpass', 2600), gain(0.045), to);
+    chain(loop(tapsBuffer()), filter('lowpass', 3800), gain(0.16), to);
+  },
+  wind(to) {
+    const low = filter('lowpass', 260, 0.8);
+    const sway = new OscillatorNode(ctx, { frequency: 0.07 });
+    chain(sway, gain(110), low.frequency);
+    sway.start();
+    chain(loop(brown()), low, gain(0.35), to);
+  },
+  crickets(to) { chain(loop(crickets()), filter('lowpass', 6500), gain(0.10), to); },
+  birds(to) { chain(loop(birds()), filter('lowpass', 7000), gain(0.16), to); },
+  hearth(to) {
+    chain(loop(crackle()), filter('bandpass', 1900, 0.4), gain(0.5), to);
+    chain(loop(brown()), filter('lowpass', 150), gain(0.16), to);
+  },
+  async piano(to) {
+    const data = await (await fetch('./sounds/piano.ogg')).arrayBuffer();
+    chain(loop(await ctx.decodeAudioData(data)), gain(0.8), to);
+  },
+};
+const parts = {};
+let rest;
+
+/** Fades to a mix of sounds. @param {object} levels part name to loudness, 0 to 1; empty for silence */
+export function play(levels) {
+  const on = Object.values(levels).some(Boolean);
+  if (!on && !ctx) return;
+  ctx ??= new AudioContext();
+  clearTimeout(rest);
+  if (on) ctx.resume();
+  if (!out) { out = gain(0.8); out.connect(ctx.destination); }
+  for (const name of Object.keys(PARTS)) {
+    const level = levels[name] ?? 0;
+    if (!level && !parts[name]) continue;
+    if (!parts[name]) {
+      parts[name] = gain(0);
+      parts[name].connect(out);
+      Promise.resolve(PARTS[name](parts[name])).catch((e) => { console.warn('sound', name, e); parts[name].disconnect(); delete parts[name]; });
+    }
+    parts[name]?.gain.cancelScheduledValues(ctx.currentTime);
+    parts[name]?.gain.setTargetAtTime(level, ctx.currentTime, level ? 1.2 : 0.5);
+  }
+  if (!on) rest = setTimeout(() => ctx.suspend(), 2500);
 }
 
 /** @param {number} power 0 to 1  @param {number} side -1 left to 1 right */
 export function thunder(power, side) {
-  if (!rain || ctx.state !== 'running') return;
+  if (!parts.rain || ctx.state !== 'running') return;
   const delay = 1.2 + (1 - power) * 4 + Math.random();
   const t = ctx.currentTime + delay;
-  const src = new AudioBufferSourceNode(ctx, { buffer: rain.brown, loop: true });
+  const src = new AudioBufferSourceNode(ctx, { buffer: brown(), loop: true });
   const lp = filter('lowpass', 120 + 500 * power * power, 0.3);
   lp.frequency.setTargetAtTime(70, t + 0.4, 1.3);
   const g = gain(0);

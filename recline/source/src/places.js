@@ -5,6 +5,7 @@
 // Screen style. Then run `npm run thumbs` to make its gallery picture.
 import * as THREE from 'three';
 import { photoPlace } from './photo-place.js';
+import { woods } from './woods.js';
 
 const NOISE = /* glsl */`
 varying vec3 vDir;
@@ -256,15 +257,39 @@ function study() {
   return room;
 }
 
+// Photographed places: [picture, name of the seat, degrees to turn it so that its best side is ahead].
+const MOSSY = [
+  ['mossy_forest', 'By the mossy stones', 0], ['whipple_creek_regional_park_04', 'Among the ferns', 0],
+  ['rainforest_trail', 'Where the light comes in', 0], ['monks_forest', 'At the fork in the path', 0],
+  ['woods', 'Under the leaning trees', 0], ['epping_forest_01', 'By the pond', 0],
+];
+const PINES = [
+  ['forest_slope', 'On the forest slope', 0], ['misty_pines', 'High on the ridge', 0],
+  ['sunset_forest', 'Where the paths meet', 0], ['snowy_forest', 'Deep in the pines', 0],
+];
+const SNOWY = [
+  ['snowy_forest_path_01', 'Beside the snowy path', 0], ['snowy_forest_path_02', 'Under the bare oaks', 0],
+  ['snowy_hillside', 'Above the village', 0],
+];
+
+// `mood` is what a place opens with until the reader picks one; `hearth` places have a fire to hear.
 export const PLACES = {
-  storm: { label: 'Storm window', sound: true, build: () => photoPlace('./places/storm-window') },
-  // library: { label: 'Castle library', build: () => photoPlace('./places/castle-library') },
+  storm: { label: 'Storm window', mood: 'storm', build: () => photoPlace('./places/storm-window') },
+  library: { draft: true, label: 'Castle library', mood: 'storm', build: () => photoPlace('./places/castle-library') },
+  hall: { draft: true, label: 'Great hall', mood: 'dusk', build: () => photoPlace('./places/great-hall') },
+  manor: { draft: true, label: 'Dark manor', mood: 'storm', hearth: true, build: () => photoPlace('./places/dark-manor') },
+  mossy: { label: 'Enchanted wood', mood: 'dusk', build: () => woods('./places/mossy-wood', MOSSY, { fireflies: 240 }) },
+  pines: { label: 'Tall pines', mood: 'sunny', build: () => woods('./places/pines', PINES) },
+  snow: { label: 'Snowy wood', mood: 'snow', build: () => woods('./places/snowy-wood', SNOWY, { gain: 3 }) },
   dusk: { label: 'Dusk lake', build: () => new THREE.Group().add(lake(DUSK), deck()) },
   morning: { label: 'Morning lake', build: () => new THREE.Group().add(lake(MORNING), deck(1, [168, 140, 112])) },
   study: { label: 'Study', build: study },
   orbit: { label: 'Orbit', build: () => new THREE.Group().add(dome(ORBIT), deck(0.45, [60, 64, 74])) },
   dark: { label: 'Dark', build: () => new THREE.Group().add(deck(0.16)) },
 };
+
+// Drafts are still being rendered: they show while developing and are left out of the built site.
+if (import.meta.env.PROD) for (const id of Object.keys(PLACES)) if (PLACES[id].draft) delete PLACES[id];
 
 export function makePlaces() {
   const group = new THREE.Group();

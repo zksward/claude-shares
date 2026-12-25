@@ -117,9 +117,7 @@ def build():
                         if a_ == 1:
                             top = 1.0
                         ox = lo + i * bw + .028 if t < 0 else lo + (i + 1) * bw - .028
-                        near = abs(y) < 4.5 or (t < 0)  # rows that can never be seen are left empty
-                        if near:
-                            shelf_books((ox, y + t * depth * .985, z), 0 if t < 0 else 180, bw - .056, top - z, .2, mats, rnd)
+                        shelf_books((ox, y + t * depth * .985, z), 0 if t < 0 else 180, bw - .056, top - z, .2, mats, rnd)
                 # the sloping desk, and the rod that once held the chains
                 v = [(lo, y + t * depth, 1.13), (hi, y + t * depth, 1.13), (hi, y + t * (depth + .40), .98), (lo, y + t * (depth + .40), .98)]
                 d = mesh('desk', v, [(0, 1, 2, 3)], oak_h)
@@ -231,8 +229,8 @@ SUN = dict(turn=-68, height=34)  # where the sun stands in the bright moods: deg
 SEATS = [
     (0, 0, 1.25, 0, 'Middle of the aisle'),
     (.84, 3.9, 1.2, -32, 'At the long table'),
-    (-3.25, 2.55, 1.25, -90, 'Left alcove, facing its window'),
-    (3.1, 7.95, 1.25, 90, 'Right alcove, facing its window'),
+    (-3.25, 2.55, 1.25, 75, 'In the left alcove, by the table'),
+    (3.1, 7.95, 1.25, -75, 'In the right alcove'),
     (0, 11.6, 1.25, 0, 'Under the great window'),
     (0, 15.6, 1.25, 180, 'Looking back from the far end'),
     (.9, -4.3, 1.55, -8, 'By the door'),

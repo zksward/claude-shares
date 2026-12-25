@@ -450,7 +450,7 @@ def build():
             l = b.inputs['Base Color'].links
             if l:
                 hsv = nt.nodes.new('ShaderNodeHueSaturation')
-                hsv.inputs['Saturation'].default_value, hsv.inputs['Value'].default_value = .65, .13
+                hsv.inputs['Saturation'].default_value, hsv.inputs['Value'].default_value = .75, .36
                 nt.links.new(l[0].from_socket, hsv.inputs['Color'])
                 nt.links.new(hsv.outputs[0], b.inputs['Base Color'])
 

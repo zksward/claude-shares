@@ -3,8 +3,12 @@
 set -e
 out="$1/recline"
 npx vite build
-rm -rf "$out/assets" "$out/source"
+# A place still marked as a draft must not go out.
+for id in castle-library:library great-hall:hall dark-manor:manor; do
+  grep -q "  ${id#*:}: { draft" src/places.js && rm -rf "dist/places/${id%:*}"
+done
+rm -rf "$out/assets" "$out/source" "$out/places"
 mkdir -p "$out/source"
 cp -r dist/. "$out/"
 rm -f "$out"/assets/*.woff
-tar --exclude=node_modules --exclude=dist --exclude=.git --exclude=public/sample.json --exclude=public/places --exclude=__pycache__ -cf - . | tar -xf - -C "$out/source"
+tar --exclude=node_modules --exclude=dist --exclude=.git --exclude=public/sample.json --exclude=public/places --exclude=public/views --exclude=public/sounds --exclude=__pycache__ -cf - . | tar -xf - -C "$out/source"
