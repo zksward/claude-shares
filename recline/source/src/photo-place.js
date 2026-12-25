@@ -91,7 +91,9 @@ vec3 scene(vec3 d, float lod){
   if (uSeen <= 0.) return storm(d, lod);
   d = normalize(d);
   vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5, (asin(clamp(d.y, -1., 1.)) * 57.29578 + 20.) / 110.);
-  return light(textureLod(tView, vec2(uv.x, clamp(uv.y, .002, .998)), lod).rgb) * uSeen;
+  // The picture stops 20 degrees below the horizon: from there down, fold its lowest 6 degrees back and forth, for more ground instead of streaks.
+  float v = uv.y < 0. ? .055 - abs(mod(-uv.y, .11) - .055) : uv.y;
+  return light(textureLod(tView, vec2(uv.x, clamp(v, .002, .998)), lod).rgb) * uSeen;
 }
 
 // Rain in the air, seen best when lightning is behind it.

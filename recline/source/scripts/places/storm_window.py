@@ -474,5 +474,5 @@ SEATS = [
     (0, 1.55, .85, 0, 'On the rug by the window'),
     (-1.55, 1.75, 1.18, 40, 'In the armchair'),
     (-2.15, -1.0, 1.25, 28, 'Beside the bookcase'),
-    (1.75, -1.75, 1.3, -24, 'Back corner, by the candles'),
+    (1.9, -.9, 1.25, -30, 'By the round table'),
 ]

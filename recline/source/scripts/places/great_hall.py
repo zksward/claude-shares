@@ -200,7 +200,7 @@ def build():
 
     # -- the high table on its dais
     for i in range(3):
-        box('step', (-W, 21.6 + i * .32, 0), (W, Y1, .15 * (i + 1)), dressed, .012)
+        box('step', (-W, 21.6 + i * .32, 0), (W, Y1, .15 * (i + 1)), floor, .012)
     box('high', (-4.3, 23.3, 1.17), (4.3, 24.2, 1.24), oak_h, .012)
     cloth = scanned('cloth', 'velour_velvet', size=.5, sat=.8, value=.22, rough=.2, bump=.5)
     box('cloth', (-4.32, 23.28, .62), (4.32, 24.22, 1.246), cloth, .02)
@@ -271,7 +271,7 @@ def against(objs, x, y):
 
 
 OUTSIDE = dict(hdri='approaching_storm', turn=150, strength=0.011, tint=(.30, .46, 1.0))
-LIGHT = dict(warm=.58, ambient=.9, flash=0)
+LIGHT = dict(warm=.45, day=.09, ambient=.9, flash=0)
 SUN = dict(turn=62, height=38)  # where the sun stands in the bright moods: degrees right of straight ahead, and up
 SEATS = [
     (0, 0, 1.25, 0, 'Center aisle'),
