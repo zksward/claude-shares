@@ -109,7 +109,7 @@ def build():
     # -- the wood beyond: thinner the farther it goes
     far, tries = [], 0
     spots = [(p[0], p[1]) for p in GIANTS + [HOLLOW]]
-    while len(far) < 260 and tries < 20000:
+    while len(far) < 400 and tries < 20000:
         tries += 1
         d, a = 17 + 150 * g.random() ** .8, g.uniform(0, 2 * math.pi)
         x, y = d * math.cos(a), d * math.sin(a)
@@ -149,7 +149,7 @@ def build():
     stem_me = stem.data
     bpy.data.objects.remove(stem)
     young = [(-4.6, 12.8, 1.0), (4.1, 11.6, .8), (10.6, 3.6, 1.1), (-12.0, 8.6, 1.2), (6.3, -7.2, .9), (-2.6, -11.0, 1.1), (-11.5, -4.4, .9), (15.5, 3.5, 1.3), (-9.6, 11.6, .7), (11.6, -7.6, 1.2), (5.8, 15.0, .6), (-14.2, -8.4, 1.2)]
-    for _ in range(110):
+    for _ in range(230):
         d, a = g.uniform(17, 85), g.uniform(0, 6.3)
         young.append((d * math.cos(a), d * math.sin(a), g.uniform(.8, 2.6)))
     for x, y, s in young:

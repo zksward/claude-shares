@@ -128,7 +128,7 @@ def roots(wood, x, y, R, seed, avoid):
     g = np.random.default_rng(seed)
     w = Wood()
 
-    def one(a, p, length, r, depth):
+    def one(a, p, length, r, depth, z0=None):
         n = int(length / .06)
         pts, bend = [], 0.0
         px, py = p
@@ -136,17 +136,19 @@ def roots(wood, x, y, R, seed, avoid):
         rad = r * (1 - np.linspace(0, 1, n + 1) ** 1.2) ** .75 + .012
         if depth:
             rad = rad * (.35 + .65 * step(0, .16, np.linspace(0, 1, n + 1)))   # a fork swells out of its parent
-        arch = g.uniform(.25, .75) if g.random() < .4 and depth == 0 else 0
+        arch = g.uniform(.15, .45) if g.random() < .4 and depth == 0 else 0
         for i in range(n + 1):
             f = i / n
-            z = float(height(px, py)) + rad[i] * (.30 + .75 * math.sin(phase + f * length / wave * 2.2)) + arch * math.exp(-((f - .30) / .10) ** 2) + .42 * R * math.exp(-f * length / .55)
+            z = float(height(px, py)) + rad[i] * (.30 + .75 * math.sin(phase + f * length / wave * 2.2)) + arch * math.exp(-((f - .34) / .19) ** 2) + .42 * R * math.exp(-f * length / .55) - .16 * f ** 5
+            if z0 is not None:   # a fork starts inside its parent
+                z += (z0 - z) * (1 - float(step(0, .30, f)))
             pts.append((px - x, py - y, z))
             bend = bend * .93 + g.normal(0, .034)
             a += bend
             px += math.cos(a) * length / n
             py += math.sin(a) * length / n
             if depth < 2 and i in (n // 3, n // 2, int(n * .7)) and rad[i] > .05:
-                one(a + g.choice([-1, 1]) * g.uniform(.45, .95), (px, py), length * (1 - f) * g.uniform(.6, 1.0), rad[i] * .74, depth + 1)
+                one(a + g.choice([-1, 1]) * g.uniform(.45, .95), (px, py), length * (1 - f) * g.uniform(.6, 1.0), rad[i] * .74, depth + 1, z)
         w.limb(pts, rad, g.integers(1, 9999), 30 if r > .12 else 14, .20, .25)
     k = 11
     a0 = g.uniform(0, 6.3)
@@ -281,7 +283,7 @@ def ground():
 def build():
     sc = reset(13)
     g = np.random.default_rng(13)
-    old = bark('ancient', tint=(1.05, .90, .72), moss=1.0, flat=True, tex='jolcham_oak_bark_01', repeat=(.8, .8), value=.9, green=(.105, .145, .034))
+    old = bark('ancient', tint=(1.05, .90, .72), moss=1.0, flat=True, tex='jolcham_oak_bark_01', repeat=(.8, .8), value=.9, green=(.135, .155, .030))
     green = leaf('oakleaf', (.080, .150, .032), through=.5, vary=.3)
     grey = leaf('spanish moss', (.180, .215, .150), through=.35, vary=.25)
     ground()
@@ -371,6 +373,21 @@ def build():
             me = bells[g.integers(4)] if drift > .02 else mats[g.integers(3)] if drift < -.12 else None
             if me:
                 put(me, (x, y, float(height(x, y)) - .012), (0, 0, g.uniform(0, 6.3)), g.uniform(.8, 1.25))
+
+    # -- thickets of young growth, closing in the view between the far trunks
+    bush = []
+    for k in range(3):
+        n = 5200
+        d = g.normal(0, 1, (n, 3))
+        d /= np.linalg.norm(d, axis=1)[:, None]
+        P = d * [1.0, 1.0, .85] * (g.random(n) ** .4)[:, None] * (1 + .35 * noise(d[:, 0] * 3 + k, d[:, 1] * 3 + d[:, 2] * 2, 40 + k))[:, None] + [0, 0, .75]
+        bush.append(cards(f'bush{k}', P, d + [0, 0, .8], .085, green, g.random(n), k, 1.4))
+    for _ in range(620):
+        d, a = g.uniform(13, 46), g.uniform(0, 6.283)
+        x, y = d * math.cos(a), 4 + d * math.sin(a)
+        if dry(x, y, 1.6) and clear(x, y, 5) and noise(np.array(x / 6), np.array(y / 6), 44) > -.22:
+            s = g.uniform(.6, 1.5) * (1 + d / 90)
+            put(bush[g.integers(3)], (x, y, float(height(x, y)) - .1), (0, 0, g.uniform(0, 6.3)), (s, s, s * g.uniform(.7, 1.2)))
 
     # -- mushrooms: red ones with pale spots and honey ones, faintly alight when it is dull; a ring of them by one seat
     capr, caph = plain('red cap', (.42, .030, .018), .32), plain('honey cap', (.46, .24, .075), .40)

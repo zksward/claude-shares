@@ -193,7 +193,7 @@ def bark(name, tint=(1.42, .90, .66), moss=.5, value=1.0, char=0.0, flat=False, 
         tex.inputs['Roughness'].default_value = .68
         L(geo.outputs['Position'], tex.inputs['Vector'])
         if flat:   # lying down: moss lies on top
-            where = ranged(nrm.outputs['Z'], -.25, .75)
+            where = math_('ADD', ranged(nrm.outputs['Z'], -.05, .70), ranged(pos.outputs['Z'], .1, 2.6, .20, 0))
         else:      # standing: low down, and up the damp north side
             side = math_('ADD', math_('MULTIPLY', nrm.outputs['Y'], -.55), math_('MULTIPLY', nrm.outputs['X'], -.35))
             where = math_('ADD', ranged(pos.outputs['Z'], .2, 5.5, .62, 0), math_('MULTIPLY', ranged(side, -.1, .7), ranged(pos.outputs['Z'], 3, 24, .42, 0)))
@@ -204,7 +204,12 @@ def bark(name, tint=(1.42, .90, .66), moss=.5, value=1.0, char=0.0, flat=False, 
         L(geo.outputs['Position'], fine.inputs['Vector'])
         green = mixer('MIX', ranged(fine.outputs[0], .3, .7), tuple(c * .22 for c in green), green)
         c = mixer('MIX', math_('MULTIPLY', amount, ranged(sep.outputs['Red'], .1, .8, .55, 1)), c, green)
-        height = math_('ADD', nor.outputs['Color'], math_('MULTIPLY', math_('MULTIPLY', fine.outputs[0], amount), 1.5))
+        clumps = N('ShaderNodeTexNoise')   # cushions of moss, light on top and brown where it is old
+        clumps.inputs['Scale'].default_value, clumps.inputs['Detail'].default_value = 11, 6
+        L(geo.outputs['Position'], clumps.inputs['Vector'])
+        c = mixer('MULTIPLY', amount, c, mixer('MIX', ranged(clumps.outputs[0], .34, .66), (.50, .46, .42), (1.32, 1.22, 1.05)))
+        soft = math_('ADD', fine.outputs[0], math_('MULTIPLY', clumps.outputs[0], 2.2))
+        height = math_('ADD', nor.outputs['Color'], math_('MULTIPLY', math_('MULTIPLY', soft, amount), 1.4))
     else:
         height = nor.outputs['Color']
     L(c, bsdf.inputs['Base Color'])

@@ -186,8 +186,11 @@ def cards(name, P, N_, size, mat, shade, seed=0, long=1.0):
     B = np.cross(N_, T)
     s = np.broadcast_to(size, (n,)) * g.uniform(.7, 1.25, n)
     s = s[:, None]
-    v = np.stack([P - T * s * long * .5, P + B * s * .36 + N_ * s * .12, P + T * s * long * .5, P - B * s * .36 + N_ * s * .12], 1)
-    o = quads(name, v.reshape(-1, 3), np.arange(4 * n).reshape(-1, 4), mat, None, np.repeat(shade, 4)[:, None], smooth=False)
+    # two halves folded along the midrib, widest near the stalk, the tip curling down
+    a, b = P - T * s * long * .5, P + T * s * long * .5 - N_ * s * .14
+    m1, m2 = P - T * s * long * .16, P + T * s * long * .20
+    v = np.concatenate([np.stack([a, m1 + sd * B * s * .32 + N_ * s * .10, m2 + sd * B * s * .27 + N_ * s * .07, b], 1)[:, ::sd] for sd in (1, -1)])
+    o = quads(name, v.reshape(-1, 3), np.arange(8 * n).reshape(-1, 4), mat, None, np.tile(np.repeat(shade, 4), 2)[:, None], smooth=False)
     me = o.data
     bpy.data.objects.remove(o)
     return me
@@ -870,7 +873,7 @@ def build():
     taken = [(x, y) for x, y, *_ in HOMES]
 
     def green(x, y):
-        return abs(x - float(lane(y))) > 1.75 and abs(x - float(stream(y))) > 2.55 and abs(y - 6) + max(0, float(stream(y)) + 2 - x) > .8 and x < float(lane(y)) + 6.2 and x > -20 and all(math.hypot(x - p, y - q) > 5 for p, q in taken)
+        return abs(x - float(lane(y))) > 1.75 and abs(x - float(stream(y))) > 2.55 and abs(y - 6) + max(0, float(stream(y)) + 2 - x) > .8 and x < float(lane(y)) + 6.2 and x > -20 and (x < 8.0 if 0 < x and -26 < y < 38 else all(math.hypot(x - p, y - q) > 5 for p, q in taken))
     for _ in range(15000):
         d, a = 15 * g.random() ** .62, g.uniform(0, 6.283)
         s = SEATS[g.integers(len(SEATS))]
