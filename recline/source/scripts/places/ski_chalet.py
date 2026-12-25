@@ -362,7 +362,7 @@ def build():
     for j in range(ny + 1):
         for i in range(nx + 1):
             x, y = -7 + 14 * i / nx, F + .10 + 2.6 * j / ny
-            v.append((x, y, .20 + .10 * math.sin(x * 1.1 + 1) + .05 * math.sin(x * 2.9) + .16 * math.exp(-(y - F - .1) * 2.4) - .34 * j / ny))
+            v.append((x, y, .20 + .10 * math.sin(x * 1.1 + 1) + .05 * math.sin(x * 2.9) + .16 * math.exp(-(y - F - .1) * 2.4) - .34 * j / ny if j else -.4))  # the first row goes down behind the glass, so nobody sees under the bank
     mesh('snow', v, [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)], snow, True)
 
     l = bpy.data.lights.new('fill', 'AREA')
@@ -377,13 +377,13 @@ def build():
 
 
 OUTSIDE = dict(hdri='approaching_storm', turn=60, strength=.05, tint=(.40, .56, 1.0))
-LIGHT = dict(warm=.8, ambient=.9, flash=0)
+LIGHT = dict(warm=.8, ambient=.9, flash=0, day=.42, views=dict(sunny='alp-sunny', dusk='alp-dusk', fog='alp-snow', snow='alp-snow'))
 SUN = dict(turn=-24, height=30)
 SEATS = [
     (0, -.35, 1.2, 0, 'Middle of the room'),
     (-1.55, .60, 1.05, 52, 'On the sofa'),
     (1.10, 2.65, 1.05, 128, 'In the armchair, by the fire'),
     (1.55, .95, .72, 78, 'On the sheepskin'),
-    (-.6, 3.05, 1.15, -6, 'At the great window'),
-    (-3.0, -1.2, 1.12, 40, 'On the bench'),
+    (0, 1.75, 1.15, 0, 'At the great window'),
+    (-2.6, -1.75, 1.22, 20, 'On the bench'),
 ]
