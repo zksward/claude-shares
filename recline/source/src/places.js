@@ -272,6 +272,19 @@ const SNOWY = [
   ['snowy_hillside', 'Above the village', 0],
 ];
 
+const DARK_WOOD = [
+  ['forest_grove', 'Among the bare oaks', 0], ['xanderklinge', 'In the mossy ravine', 0, { solid: 1 }],
+  ['dark_autumn_forest', 'Where the paths part', 0], ['felsenlabyrinth', 'In the stone maze', 0], ['muddy_autumn_forest', 'On the fallen leaves', 0],
+];
+const COURTS = [
+  ['historic_cloister_passage', 'In the cloister', 0, { cover: 1, solid: 1 }], ['cambridge', 'College court, after rain', 0, { solid: 1 }], ['bellapais_abbey_cloister', 'The long arcade', 0, { cover: 1, solid: 1 }],
+  ['zavelstein', 'Inside the ruined keep', 0, { solid: 1 }], ['cobblestone_parish_road', 'The old church lane', 0, { solid: 1 }],
+];
+const LONDON = [
+  ['leadenhall_market', 'Leadenhall Market', 90, { cover: 1, lamps: 1, solid: 1 }], ['roof_garden', 'The roof garden, Canary Wharf', 0], ['canary_wharf', 'Canary Wharf', 90, { solid: 1 }],
+  ['greenwich_park', 'Greenwich Park', 90, { solid: 1 }],
+];
+
 // `mood` is what a place opens with until the reader picks one; `hearth` places have a fire to hear.
 export const PLACES = {
   storm: { label: 'Storm window', mood: 'storm', build: () => photoPlace('./places/storm-window') },
@@ -281,6 +294,9 @@ export const PLACES = {
   cottage: { draft: true, label: 'Witch cottage', mood: 'dusk', hearth: true, build: () => photoPlace('./places/witch-cottage') },
   chalet: { draft: true, label: 'Ski chalet', mood: 'snow', hearth: true, build: () => photoPlace('./places/ski-chalet') },
   mossy: { label: 'Enchanted wood', mood: 'dusk', build: () => woods('./places/mossy-wood', MOSSY, { fireflies: 240 }) },
+  darkwood: { label: 'Dark forest', mood: 'fog', build: () => woods('./places/dark-forest', DARK_WOOD) },
+  courts: { label: 'Castle courts', mood: 'storm', build: () => woods('./places/castle-courts', COURTS) },
+  london: { label: 'London', mood: 'fog', build: () => woods('./places/london', LONDON) },
   pines: { label: 'Tall pines', mood: 'sunny', build: () => woods('./places/pines', PINES) },
   snow: { label: 'Snowy wood', mood: 'snow', build: () => woods('./places/snowy-wood', SNOWY, { gain: 3 }) },
   dusk: { label: 'Dusk lake', build: () => new THREE.Group().add(lake(DUSK), deck()) },

@@ -7,18 +7,18 @@ import { MOODS } from './moods.js';
 
 const FRAG = /* glsl */`${WEATHER}
 uniform sampler2D tPhoto;
-uniform float uGain, uStars, uFlat, uGrey, uMist, uOwnSky, uCanopy;
+uniform float uGain, uStars, uFlat, uGrey, uMist, uOwnSky, uCanopy, uCover, uLamps, uSolid;
 uniform vec3 uLand, uLow, uHigh, uGlow, uFog;
 void main(){
   vec3 ray = normalize(vLocal);
   float up = asin(clamp(ray.y, -1., 1.));
   float az = atan(ray.x, -ray.z);
-  vec4 t = texture2D(tPhoto, vUv);
+  vec4 t = texture2D(tPhoto, vec2(1.5 - vUv.x, vUv.y)); // the sphere is seen from inside, which would mirror it
   float open = clamp((1. - t.a) / .88, 0., 1.);
   vec3 c = light(t.rgb) * uGain;
   vec3 photo = c;
   float l = dot(c, vec3(.2126, .7152, .0722));
-  if (uFlat > 0.) {
+  if (uFlat > 0. && uSolid < .5) {
     // The old sky's light leaks round the edges of leaves: anything pale and bluish overhead is let through to the new one.
     float blue = c.b / max(max(c.r, c.g), 1e-4);
     float leak = smoothstep(.62, .92, blue) * smoothstep(.12, .6, l) * smoothstep(.12, .4, up);
@@ -29,6 +29,7 @@ void main(){
   if (uFlat > 0.) c = c / (1. + l * uFlat) * pow(l * uFlat / (1. + l * uFlat), .7) * 1.5; // shadows stay deep
   c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), uGrey) * uLand;
   c *= mix(1., uCanopy, smoothstep(.1, .9, up)); // leaves overhead are seen against the light
+  if (uLamps > 0. && uFlat > 0.) c += photo * smoothstep(.35, 1.6, l) * smoothstep(.45, .8, 1. - photo.b / max(photo.r, 1e-4)) * uLamps * .5; // lamps stay lit
   if (uFlash.x > 0.) c += photo * vec3(.55, .66, .85) * uFlash.x * .55;
 
   vec3 s;
@@ -48,13 +49,14 @@ void main(){
     // How far off things are is unknown, but in a wood the far ones crowd round the horizon.
     float far = exp(-pow(max(abs(up) - .02, 0.) * (up < 0. ? 3.4 : 1.25), 1.15)) * mix(.72, 1.08, smoothstep(.05, .7, l)); // and brighter ones are farther
     float drift = .75 + .5 * noise(vec2(az * 2.4 + uTime * .015, up * 7.)) ;
-    c = mix(c, uFog, clamp(far * uMist * drift, 0., .97));
+    c = mix(c, uFog, clamp(far * uMist * drift * (1. - .7 * uCover), 0., .97));
     s = mix(s, uFog, min(1., uMist));
   }
   c = mix(c, s, open);
   vec3 haze = mix(uFog, vec3(.05, .06, .08), step(uSeen, -.5)) + vec3(.7, .8, 1.) * uFlash.x * .25;
-  if (uRain > 0.) c += haze * rainfall(ray) * .42 * uRain;
-  if (uSnow > 0.) c = mix(c, haze * 1.4 + .1, min(1., snowfall(ray)) * .85 * uSnow);
+  float out_ = mix(1., open, uCover); // under a roof the weather stays outside
+  if (uRain > 0.) c += haze * rainfall(ray) * .42 * uRain * out_;
+  if (uSnow > 0.) c = mix(c, haze * 1.4 + .1, min(1., snowfall(ray)) * .85 * uSnow * out_);
   c = pow(tone(c * uFade), vec3(1. / 2.2));
   c += (h2(gl_FragCoord.xy) - .5) / 255. * 1.6;
   gl_FragColor = vec4(c, 1.);
@@ -128,7 +130,8 @@ function swarm(n) {
 }
 
 /**
- * @param {Array} spots [picture, seat name, degrees to turn it]
+ * @param {Array} spots [picture, seat name, degrees to turn it, { cover: 1 under a roof, lamps: 1 to keep lamps lit in dark moods,
+ *   solid: 1 when pale blue things are walls or water, not sky between leaves }]
  * @param {{ fireflies?: number, gain?: number }} options
  */
 export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
@@ -142,7 +145,7 @@ export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
   const uniforms = {
     tPhoto: { value: blank }, tStorm: { value: blank }, tTrees: { value: blank }, tBolts: { value: blank }, tView: { value: blank },
     uFlash: { value: new THREE.Vector4(0, 0, 1, 0) }, uBolt: { value: new THREE.Vector4() }, uCam: v3(),
-    uTime: n(), uFade: n(), uAmbient: n(0.55), uSeen: n(1), uRain: n(), uSnow: n(), uGain: n(gain), uStars: n(), uGrey: n(), uFlat: n(), uMist: n(), uCanopy: n(1), uOwnSky: n(1),
+    uTime: n(), uFade: n(), uAmbient: n(0.55), uSeen: n(1), uRain: n(), uSnow: n(), uGain: n(gain), uStars: n(), uGrey: n(), uFlat: n(), uMist: n(), uCanopy: n(1), uCover: n(), uLamps: n(), uSolid: n(), uOwnSky: n(1),
     uLand: v3(), uLow: v3(), uHigh: v3(), uGlow: v3(), uFog: v3(),
   };
   userData.uniforms = uniforms;
@@ -192,6 +195,9 @@ export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
       if (uniforms.tPhoto.value !== blank) uniforms.tPhoto.value.dispose();
       uniforms.tPhoto.value = photo;
       shell.rotation.y = (spots[k][2] * Math.PI) / 180;
+      uniforms.uCover.value = spots[k][3]?.cover ?? 0;
+      uniforms.uLamps.value = spots[k][3]?.lamps ?? 0;
+      uniforms.uSolid.value = spots[k][3]?.solid ?? 0;
     }
     if (storm) { uniforms.tStorm.value = storm; uniforms.tBolts.value = bolts; }
     for (const [u, key] of [['uLand', 'land'], ['uLow', 'low'], ['uHigh', 'high'], ['uGlow', 'glow'], ['uFog', 'fog']]) uniforms[u].value.set(...g[key]);

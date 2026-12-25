@@ -23,7 +23,13 @@ PHOTOS = {
     'pines': ('forest_slope', 'misty_pines', 'sunset_forest', 'snowy_forest'),
     'mossy-wood': ('mossy_forest', 'whipple_creek_regional_park_04', 'rainforest_trail', 'monks_forest', 'woods', 'epping_forest_01'),
     'snowy-wood': ('snowy_forest_path_01', 'snowy_forest_path_02', 'snowy_hillside'),
+    'dark-forest': ('forest_grove', 'dark_autumn_forest', 'xanderklinge', 'felsenlabyrinth', 'muddy_autumn_forest'),
+    'castle-courts': ('historic_cloister_passage', 'cambridge', 'bellapais_abbey_cloister', 'zavelstein', 'cobblestone_parish_road'),
+    'london': ('leadenhall_market', 'roof_garden', 'canary_wharf', 'greenwich_park'),
 }
+
+SKY = {'canary_wharf': .85, 'greenwich_park': .16}  # what counts as sky, against its brightest part: more by glass towers, less under blue
+LOW = {'xanderklinge': 24}  # no sky below this many degrees up: a waterfall is as bright
 
 
 def get(url):
@@ -53,11 +59,11 @@ def convert(place, name, out):
     sky = np.percentile(up, 90)
     land = np.percentile(lum[W // 4: W * 3 // 8], 50)
     lat = 90 - (np.arange(W // 2) + .5) * 360 / W
-    t = np.clip((np.log(lum + 1e-6) - math.log(max(sky * .5, land * 1.5))) / math.log(1.9), 0, 1)
+    t = np.clip((np.log(lum + 1e-6) - math.log(max(sky * SKY.get(name, .5), land * 1.5))) / math.log(1.9), 0, 1)
     # Sunlit leaves are green or gold; open sky is white or blue.
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     t *= np.clip((b / np.maximum(np.maximum(r, g), 1e-6) - .55) / .25, 0, 1)
-    t *= np.clip((lat + 1) / 4, 0, 1)[:, None]
+    t *= np.clip((lat - LOW.get(name, -1)) / 4, 0, 1)[:, None]
     a = a / land * .045
     x = np.clip(a, 0, 3) * GAIN
     e = (x / (1 + x)) ** (1 / 2.2) * 255

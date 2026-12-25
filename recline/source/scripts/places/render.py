@@ -26,6 +26,7 @@ ap.add_argument('--strips', type=int, default=0, help='render in this many uprig
 ap.add_argument('--seats', help='which of the place\'s SEATS to render, as 0,1,4 or all; each goes to its own folder OUT/s0, OUT/s1 ...')
 ap.add_argument('--gpu', action='store_true', help='render on the graphics card')
 a = ap.parse_args()
+a.out = os.path.abspath(a.out)  # Blender on Windows takes a relative path from the root of the drive
 os.makedirs(a.out, exist_ok=True)
 place = importlib.import_module(a.place)
 t = time.time()
