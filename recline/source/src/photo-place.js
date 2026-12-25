@@ -255,14 +255,19 @@ void main(){
   float flicker = 1. + .05 * (noise(vec2(f, 1.)) - .5) + .05 * (noise(vec2(f * 2.9, 7.)) - .5) * sin(vUv.x * 25. + 2.);
   vec3 warm = light(texture2D(tWarm, vUv).rgb) * uWarm * flicker;
   vec3 sky = light(texture2D(tSky, vUv).rgb) * (uSky + uFlash.x * uFlash.z * vec3(.85, .95, 1.1));
-  vec3 c = warm + sky;
-  if (uSun.r > 0.) c += light(texture2D(tSun, vUv).rgb) * uSun;
+  float glass = 0.;
 #ifdef GLASS
   vec2 m = (vUv - uMaskRect.xy) / uMaskRect.zw;
-  if (m.x > 0. && m.x < 1. && m.y > 0. && m.y < 1.) {
-    float glass = texture2D(tMask, m).r;
-    if (glass > .004) c += outside(ray) * glass;
-  }
+  if (m.x > 0. && m.x < 1. && m.y > 0. && m.y < 1.) glass = texture2D(tMask, m).r;
+  warm *= 1. - glass * (uSeen > 0. ? .9 : .45); // candles mirrored in the panes: faint at night, lost by day
+#endif
+  vec3 c = warm + sky;
+  if (uSun.r > 0.) c += light(texture2D(tSun, vUv).rgb) * uSun;
+  // Highlights are eased off by brightness, not channel by channel, so that firelight stays amber and sunlit cloth keeps its color.
+  float l = dot(c, vec3(.2126, .7152, .0722));
+  if (l > .3) c *= (.3 + (l - .3) / (1. + (l - .3) * .75)) / l;
+#ifdef GLASS
+  if (glass > .004) c += outside(ray) * glass;
 #endif
   c = pow(tone(c * uFade), vec3(1. / 2.2));
   c += (h2(gl_FragCoord.xy) - .5) / 255. * 1.6;

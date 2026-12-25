@@ -7,7 +7,7 @@ import { MOODS } from './moods.js';
 
 const FRAG = /* glsl */`${WEATHER}
 uniform sampler2D tPhoto;
-uniform float uGain, uStars, uFlat, uGrey, uMist, uSkyMist, uOwnSky, uCanopy, uCover, uLamps, uLampAt, uLift, uSolid;
+uniform float uGain, uStars, uFlat, uGrey, uMist, uSkyMist, uOwnSky, uCanopy, uCover, uLamps, uLampAt, uLift, uDeep, uSolid;
 uniform vec3 uLand, uLow, uMid, uHigh, uGlow, uFog;
 void main(){
   vec3 ray = normalize(vLocal);
@@ -29,6 +29,7 @@ void main(){
   if (uFlat > 0.) c = mix(c, vec3(l) * vec3(1.04, 1., .93), .85 * smoothstep(2.5, 9., l)); // near white, the stored color is mostly noise
   if (uFlat > 0.) c = c / (1. + l * uFlat) * pow(l * uFlat / (1. + l * uFlat), .7) * 1.5; // shadows stay deep
   c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), uGrey) * uLand;
+  c *= mix(1., 1.35 * l / (l + .22), uDeep); // night gathers in the shadows first
   c *= mix(1., uCanopy, smoothstep(.1, .9, up)); // leaves overhead are seen against the light
   if (uLamps > 0. && uFlat > 0.) {
     // Lamps stay lit: whatever is bright and warm. The very brightest are stored as plain white, so they get their warmth back here.
@@ -73,7 +74,7 @@ void main(){
 const GRADE = {
   storm: { canopy: 0.4, land: [0.21, 0.26, 0.32], flat: 3.5, low: [0, 0, 0], high: [0, 0, 0], glow: [0, 0, 0], fog: [0.028, 0.037, 0.048], mist: 0.30, grey: 0.4, stars: 0, own: 0, seen: -1 },
   sunny: { canopy: 1, land: [0.50, 0.47, 0.41], flat: 0, low: [0, 0, 0], high: [0, 0, 0], glow: [0, 0, 0], fog: [1, 0.95, 0.8], mist: 0, grey: 0, stars: 0, own: 1, seen: 1 },
-  dusk: { canopy: 0.28, land: [0.27, 0.25, 0.28], flat: 3, low: [0.44, 0.185, 0.10], mid: [0.165, 0.092, 0.112], high: [0.022, 0.036, 0.10], glow: [0.75, 0.28, 0.06], fog: [0.055, 0.044, 0.054], mist: 0.35, skyMist: 0.35, grey: 0.05, stars: 0.8, own: 0, seen: 1 },
+  dusk: { canopy: 0.28, land: [0.27, 0.285, 0.35], deep: 1, flat: 3, low: [0.44, 0.185, 0.10], mid: [0.165, 0.092, 0.112], high: [0.022, 0.036, 0.10], glow: [0.75, 0.28, 0.06], fog: [0.046, 0.047, 0.066], mist: 0.26, skyMist: 0.3, grey: 0.05, stars: 0.3, own: 0, seen: 1 },
   fog: { canopy: 0.6, land: [0.50, 0.54, 0.55], flat: 3, low: [0.27, 0.29, 0.305], high: [0.27, 0.29, 0.305], glow: [0, 0, 0], fog: [0.24, 0.26, 0.275], mist: 0.85, grey: 0.35, stars: 0, own: 0, seen: 1 },
   snow: { canopy: 0.65, land: [0.62, 0.68, 0.77], flat: 2.2, low: [0.36, 0.385, 0.43], high: [0.25, 0.28, 0.33], glow: [0, 0, 0], fog: [0.33, 0.355, 0.40], mist: 0.5, grey: 0.5, stars: 0, own: 0, seen: 1 },
 };
@@ -156,7 +157,7 @@ export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
   const uniforms = {
     tPhoto: { value: blank }, tStorm: { value: blank }, tTrees: { value: blank }, tBolts: { value: blank }, tView: { value: blank },
     uFlash: { value: new THREE.Vector4(0, 0, 1, 0) }, uBolt: { value: new THREE.Vector4() }, uCam: v3(),
-    uTime: n(), uFade: n(), uAmbient: n(0.55), uSeen: n(1), uRain: n(), uSnow: n(), uGain: n(gain), uStars: n(), uGrey: n(), uFlat: n(), uMist: n(), uCanopy: n(1), uCover: n(), uLamps: n(), uLampAt: n(0.35), uLift: n(), uSkyMist: n(1), uSolid: n(), uOwnSky: n(1),
+    uTime: n(), uFade: n(), uAmbient: n(0.55), uSeen: n(1), uRain: n(), uSnow: n(), uGain: n(gain), uStars: n(), uGrey: n(), uFlat: n(), uMist: n(), uCanopy: n(1), uCover: n(), uLamps: n(), uLampAt: n(0.35), uLift: n(), uDeep: n(), uSkyMist: n(1), uSolid: n(), uOwnSky: n(1),
     uLand: v3(), uLow: v3(), uMid: v3(), uHigh: v3(), uGlow: v3(), uFog: v3(),
   };
   userData.uniforms = uniforms;
@@ -215,7 +216,7 @@ export function woods(dir, spots, { fireflies = 0, gain = 1 } = {}) {
     }
     if (storm) { uniforms.tStorm.value = storm; uniforms.tBolts.value = bolts; }
     for (const [u, key] of [['uLand', 'land'], ['uLow', 'low'], ['uMid', 'mid'], ['uHigh', 'high'], ['uGlow', 'glow'], ['uFog', 'fog']]) uniforms[u].value.set(...(g[key] ?? g.low));
-    for (const [u, x] of [['uMist', g.mist * (spots[k][3]?.haze ?? 1)], ['uSkyMist', g.skyMist ?? 1], ['uCanopy', g.canopy], ['uGrey', g.grey], ['uFlat', g.flat], ['uStars', g.stars], ['uOwnSky', g.own], ['uSeen', g.seen], ['uRain', m.rain], ['uSnow', m.snow]]) uniforms[u].value = x;
+    for (const [u, x] of [['uMist', g.mist * (spots[k][3]?.haze ?? 1)], ['uSkyMist', g.skyMist ?? 1], ['uCanopy', g.canopy], ['uGrey', g.grey], ['uDeep', g.deep ?? 0], ['uFlat', g.flat], ['uStars', g.stars], ['uOwnSky', g.own], ['uSeen', g.seen], ['uRain', m.rain], ['uSnow', m.snow]]) uniforms[u].value = x;
     if (flies) flies.visible = id === 'dusk';
     userData.now = { seat: k, mood: id, picture };
     shell.visible = true;

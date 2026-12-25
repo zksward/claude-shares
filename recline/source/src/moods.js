@@ -14,7 +14,7 @@ export const MOODS = {
     sound: { rain: 1, wind: 1, hearth: 0.5 }, thunder: true,
   },
   sunny: {
-    label: 'Sunny', warm: 0.16, sky: [3.2, 3.25, 3.3], sun: [0.85, 0.70, 0.52], view: 'sunny', seen: 0.17, wet: 0, rain: 0, snow: 0,
+    label: 'Sunny', warm: 0.16, sky: [2.4, 2.2, 1.95], sun: [0.85, 0.68, 0.48], view: 'sunny', seen: 0.17, wet: 0, rain: 0, snow: 0,
     sound: { piano: 0.6, birds: 0.5 },
   },
   dusk: {

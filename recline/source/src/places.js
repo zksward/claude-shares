@@ -277,7 +277,7 @@ const REDWOODS = ['In the ring of giants', 'At the foot of a giant', 'Inside the
   .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, haze: 0.8, cover: k === 2 ? 1 : 0, lift: k === 2 ? 5 : 0 }]);
 
 const ENCHANTED = ['Beside the still pool', 'Among the old roots', 'In the mushroom ring', 'On the mossy steps', 'Under the hanging moss', 'Where the bluebells begin']
-  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, lamps: 1, lampsFrom: 2, haze: 0.8, grade: { dusk: { canopy: 0.4, land: [0.31, 0.36, 0.43], fog: [0.042, 0.056, 0.078], mid: [0.12, 0.10, 0.17] } } }]);
+  .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, lamps: 1, lampsFrom: 2, haze: 0.8, grade: { dusk: { canopy: 0.4, land: [0.31, 0.36, 0.43], fog: [0.036, 0.05, 0.075], low: [0.17, 0.15, 0.23], mid: [0.07, 0.09, 0.18], glow: [0.35, 0.16, 0.07] } } }]);
 const COTSWOLDS = ['On the green', 'On the bridge', 'In the lane', 'In the cottage garden', 'By the water', 'Under the willow']
   .map((name, k) => [`s${k}`, name, 0, { sun: 1, solid: 1, lamps: 1 }]);
 

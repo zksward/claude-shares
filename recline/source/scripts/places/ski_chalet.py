@@ -377,7 +377,7 @@ def build():
 
 
 OUTSIDE = dict(hdri='approaching_storm', turn=60, strength=.05, tint=(.40, .56, 1.0))
-LIGHT = dict(warm=.8, ambient=.9, flash=0, day=.42, views=dict(sunny='alp-sunny', dusk='alp-dusk', fog='alp-snow', snow='alp-snow'))
+LIGHT = dict(warm=.6, ambient=.9, flash=0, day=.42, views=dict(sunny='alp-sunny', dusk='alp-dusk', fog='alp-snow', snow='alp-snow'))
 SUN = dict(turn=-24, height=30)
 SEATS = [
     (0, -.35, 1.2, 0, 'Middle of the room'),
