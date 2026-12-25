@@ -15,12 +15,14 @@ Rockingchair_01 Barrel_01 brass_pot_01 brass_pot_02 brass_pan_01 brass_diya_lant
 dry_branches_medium_01 fern_02 food_apple_01 hanging_picture_frame_01 jug_01 magnifying_glass_01 mid_century_lounge_chair moss_01
 nettle_plant periwinkle_plant pot_enamel_01 potted_plant_01 potted_plant_04 root_cluster_01 scandinavian_masonry_heater sofa_03 spinning_wheel_01
 treasure_chest vintage_cabinet_01 vintage_day_bed vintage_oil_lamp wicker_basket_01 wicker_basket_02 wooden_axe wooden_bookshelf_worn wooden_bowl_01
-wooden_broom wooden_bucket_01 wooden_display_shelves_01 wooden_spoon wooden_stool_01 wooden_table_02 WoodenChair_01'''.split()
+wooden_broom wooden_bucket_01 wooden_display_shelves_01 wooden_spoon wooden_stool_01 wooden_table_02 WoodenChair_01
+root_cluster_02 bark_debris_01 dead_tree_trunk_02'''.split()
 TEXTURES = '''brown_leather castle_brick_02_white dark_paneled_wood dark_wood floral_jacquard herringbone_parquet large_grey_tiles
 oak_veneer_01 old_wood_floor pine_bark plastered_wall_04 quatrefoil_jacquard_fabric velour_velvet
 beam_wall_01 cobblestone_floor_04 faux_fur_geometric knitted_fleece medieval_wood old_stone_wall rough_wood slate_floor_02 wood_planks
-white_rough_plaster wool_boucle worn_plaster_wall raw_plank_wall'''.split()
-HDRIS = ['approaching_storm']
+white_rough_plaster wool_boucle worn_plaster_wall raw_plank_wall
+japanese_cedar_bark mud_forest winter_leaves worn_rock_natural_01 leafy_grass gravel_ground_01 gravel_floor_02 white_sandstone_bricks_03 sandstone_blocks_04 wood_planks_grey jolcham_oak_bark_01'''.split()
+HDRIS = ['approaching_storm', 'kloofendal_48d_partly_cloudy_puresky']
 
 
 def get(url):
