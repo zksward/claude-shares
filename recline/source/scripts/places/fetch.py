@@ -21,7 +21,7 @@ TEXTURES = '''brown_leather castle_brick_02_white dark_paneled_wood dark_wood fl
 oak_veneer_01 old_wood_floor pine_bark plastered_wall_04 quatrefoil_jacquard_fabric velour_velvet
 beam_wall_01 cobblestone_floor_04 faux_fur_geometric knitted_fleece medieval_wood old_stone_wall rough_wood slate_floor_02 wood_planks
 white_rough_plaster wool_boucle worn_plaster_wall raw_plank_wall
-japanese_cedar_bark mud_forest winter_leaves worn_rock_natural_01 leafy_grass gravel_ground_01 gravel_floor_02 white_sandstone_bricks_03 sandstone_blocks_04 wood_planks_grey jolcham_oak_bark_01'''.split()
+japanese_cedar_bark mud_forest winter_leaves forest_leaves_02 worn_rock_natural_01 leafy_grass gravel_ground_01 gravel_floor_02 white_sandstone_bricks_03 sandstone_blocks_04 wood_planks_grey jolcham_oak_bark_01'''.split()
 HDRIS = ['approaching_storm', 'kloofendal_48d_partly_cloudy_puresky']
 
 

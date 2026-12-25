@@ -896,6 +896,7 @@ def seat(x, y, turn, name, up=1.2):
     return (x, y, float(height(x, y)) + up, turn, name)
 
 
+EXPOSURE = .5
 BRIGHT = .50   # pale stone fills these views: expose for it
 SUN = dict(turn=215, height=44)
 SEATS = [

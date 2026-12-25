@@ -258,6 +258,7 @@ def seat(x, y, turn, name, up=1.2, z=None):
     return (x, y, (float(height(x, y)) if z is None else z) + up, turn, name)
 
 
+EXPOSURE = 2.9
 SUN = dict(turn=38, height=52)
 SEATS = [
     seat(.4, .2, -8, 'In the ring of giants'),
