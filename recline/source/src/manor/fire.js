@@ -99,17 +99,17 @@ export function candles(list, uniforms) {
   for (let k = 0; k < 2; k++) { const o = P.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.push(x, y, 1 - k); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setIndex(idx);
-  g.setAttribute('iAt', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(({ p, s }) => [...p, s])), 4));
+  g.setAttribute('iAt', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(({ p, s, t }) => [...p, t ? -s : s])), 4));
   const lit = new THREE.InstancedBufferAttribute(new Float32Array(list.length).fill(1), 1);
   lit.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('iLit', lit);
   g.instanceCount = list.length;
   const mat = add({ uniforms, vertexShader: COMMON + /* glsl */`
     in vec4 iAt; in float iLit; out vec2 vUv; flat out float vHalo, vLit, vPhase; out float vFar;
-    void main(){ vUv = position.xy; vHalo = position.z; vLit = iLit; vPhase = iAt.x * 17. + iAt.z * 5.; float tall = .021 * iAt.w * (.62 + .38 * iLit);
-      vec3 c = iAt.xyz + vec3(0., tall + .002, 0.), V = eyeAt() - c; float far = length(V); V /= far; vFar = far;
+    void main(){ vUv = position.xy; vHalo = position.z; vLit = iLit; vPhase = iAt.x * 17. + iAt.z * 5.; float size = max(iAt.w, 0.), torch = max(-iAt.w, 0.), tall = .021 * size * (.62 + .38 * iLit);
+      vec3 c = iAt.xyz + vec3(0., tall + .002 + .13 * torch, 0.), V = eyeAt() - c; float far = length(V); V /= far; vFar = far;
       vec3 right = normalize(cross(vec3(0., 1., 0.), V)), up = vHalo > .5 ? cross(V, right) : vec3(0., 1., 0.);
-      vec2 s = vHalo > .5 ? vec2(.115 * (.7 + .3 * iAt.w) + .012 * far) : vec2(.0115 * iAt.w, tall); if (vHalo > .5) c += V * .06;
+      vec2 s = vHalo > .5 ? vec2(.115 * (.7 + .3 * size) + .40 * torch + .012 * far) : vec2(.0115 * size, tall); if (vHalo > .5) c += V * .06;
       gl_Position = projectionMatrix * viewMatrix * uRoom * vec4(c + right * position.x * s.x + up * position.y * s.y, 1.); }`,
     fragmentShader: COMMON + /* glsl */`
     in vec2 vUv; flat in float vHalo, vLit, vPhase; in float vFar; out vec4 frag; uniform float uFlame;
@@ -122,6 +122,30 @@ export function candles(list, uniforms) {
   return Object.assign(own(new THREE.Mesh(g, mat), 'candles', -14.8), { lit });
 }
 
+/** Torches: a ragged tongue of flame on each, always turned to the eye. */
+export function torches(list, uniforms) {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('iAt', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(({ p, s }) => [...p, s])), 4));
+  g.instanceCount = list.length;
+  const mat = add({ blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms, vertexShader: COMMON + /* glsl */`
+    in vec4 iAt; out vec2 vUv; flat out float vPhase;
+    void main(){ vec3 v = eyeAt() - iAt.xyz; v.y = 0.; vec3 right = normalize(cross(vec3(0., 1., 0.), v)); vUv = position.xy; vPhase = fract(iAt.x * 3.7 + iAt.z * 1.3);
+      gl_Position = projectionMatrix * viewMatrix * uRoom * vec4(iAt.xyz + (right * position.x * .17 + vec3(0., position.y * .50 - .03, 0.)) * iAt.w, 1.); }`,
+    fragmentShader: COMMON + /* glsl */`
+    in vec2 vUv; flat in float vPhase; out vec4 frag; uniform float uFlame;
+    void main(){ float y = vUv.y, t = uTime * .85 + vPhase * 37.; vec3 c = vec3(0.); float left = 1.;
+      for (int i = 0; i < 2; i++) { float n = float(i) * .37 + vPhase;
+        float sway = (texture(uNoise, vec2(n + .1, y * .20 - t * .26)).r - .5) * 1.5 * y, x = (vUv.x - sway) / (.62 - .22 * y);
+        float tear = texture(uNoise, vec2(x * .13 + n, y * .34 - t * .62)).g, fine = texture(uNoise, vec2(x * .30 + n * 2., y * .55 - t * 1.05)).b, tall = .55 + .45 * texture(uNoise, vec2(n, t * .21)).a;
+        float v = (1. - x * x * (.75 + .9 * y)) * smoothstep(-.02, .12, y) * tall * (.62 + .75 * tear) - y * (.72 + .5 * fine), a = smoothstep(0., .16, v), heat = clamp(v * 1.7, 0., 1.);
+        vec3 k = mix(vec3(.50, .07, .005), vec3(1.05, .31, .03), smoothstep(0., .2, heat)); k = mix(k, vec3(1.4, .68, .16), smoothstep(.15, .5, heat)); k = mix(k, vec3(1.8, 1.2, .55), smoothstep(.45, .95, heat));
+        c += k * a * left; left *= 1. - a * .6; }
+      c *= min(1., .25 + uFlame); frag = uLinear > .5 ? vec4(c * .8, 0.) : vec4((1. - exp(-c * 1.15)) * uFade, (1. - left) * .5 * uFade); }` });
+  return own(new THREE.Mesh(g, mat), 'torches', -14.85);
+}
+
 /**
  * How the light moves. Each candle has a life of its own; what they light together is a small map of the floor, eight by eight,
  * so that the light on a wall trembles with the candle next to it.
@@ -132,10 +156,11 @@ export function flicker(meta) {
   const texture = new THREE.DataTexture(data, N, N);
   texture.magFilter = texture.minFilter = THREE.LinearFilter; texture.needsUpdate = true;
   const flames = meta.flames;
+  const { lo, hi } = meta.box;
   const now = new Float32Array(flames.length + 1).fill(1); // the last one never moves: lamps
   const lights = meta.lights.filter((l) => l.group !== 'fire').map((l) => ({ ...l, of: flames.findIndex(({ p }) => Math.hypot(p[0] - l.p[0], p[1] - l.p[1], p[2] - l.p[2]) < 0.12) }));
   const share = Array.from({ length: N * N }, (_, i) => {
-    const x = ((i % N) + 0.5) / N * 9.4 - 4.7; const z = (Math.floor(i / N) + 0.5) / N * 11 - 5.6;
+    const x = lo[0] + ((i % N) + 0.5) / N * (hi[0] - lo[0]); const z = lo[2] + (Math.floor(i / N) + 0.5) / N * (hi[2] - lo[2]);
     const all = lights.map((l) => ({ k: l.of < 0 ? flames.length : l.of, w: l.w / ((l.p[0] - x) ** 2 + (l.p[2] - z) ** 2 + 0.5) })).sort((a, b) => b.w - a.w).slice(0, 8);
     const sum = all.reduce((s, a) => s + a.w, 0) || 1;
     return all.map((a) => [a.k, a.w / sum]);
@@ -145,6 +170,7 @@ export function flicker(meta) {
       const p = flames[i].p;
       const seed = i * 3.1 + 5;
       const draught = Math.max(0, wave(t * 0.21, seed) - 0.62) * 2.2; // now and then one gutters
+      if (flames[i].t) { now[i] = 1 + 0.20 * waver(t, seed, 3) - draught * 0.25; attr.setX(i, now[i]); continue; }
       now[i] = Math.max(0.25, 1 + 0.10 * waver(t, seed, 2.2) - draught * (0.35 + 0.3 * wave(t * 9, seed)) + 0.05 * wave(t * 0.6 + p[0], 3));
       attr.setX(i, now[i]);
     }

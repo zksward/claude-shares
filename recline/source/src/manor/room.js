@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { VERTEX, FRAGMENT, GLASS } from './glsl.js';
 import { fetchManor } from './load.js';
-import { candles, flicker, hearth, noiseTexture, sparks, waver } from './fire.js';
+import { candles, flicker, hearth, noiseTexture, sparks, torches, waver } from './fire.js';
+import { knights } from './knights.js';
 import { dust, panes } from './windows.js';
 
 const still = new THREE.Matrix4();
@@ -16,7 +17,7 @@ const prepare = async (renderer, group) => {
 };
 
 export async function loadManor(renderer, base, weather) {
-  const { meta, light, col, nrm, parts } = await fetchManor(renderer, base);
+  const { meta, light, col, nrm, parts, people } = await fetchManor(renderer, base);
   const move = flicker(meta);
   const v3 = (...a) => ({ value: new THREE.Vector3(...a) });
   const n = (value = 0) => ({ value });
@@ -26,13 +27,14 @@ export async function loadManor(renderer, base, weather) {
   const uniforms = {
     uTime: n(), uExposure: n(1), uFade: n(), uLinear: n(), uRoom: { value: new THREE.Matrix4() }, uUnroom: { value: new THREE.Matrix4() },
     uFireTint: v3(1, 1, 1), uCandle: v3(1, 1, 1), uSky: v3(), uSun: v3(), uSunDir: v3(...(meta.sun ?? [0.8, 0.55, -0.25])), uFireAt: { value: rest.clone() }, uHaze: v3(),
-    uFire: n(1), uFireLit: n(1), uFlame: n(1), uEmber: n(1), uFog: n(), uAir: n(), uBeam: n(), ...beams(meta.panes), uFlick: { value: move.texture }, uNoise: { value: noiseTexture() },
+    uFire: n(1), uFireLit: n(1), uFlame: n(1), uEmber: n(1), uFog: n(), uAir: n(), uBeam: n(), ...beams(meta.panes, meta.box.glass), uLow: v3(...meta.box.lo), uHigh: v3(...meta.box.hi), uFlick: { value: move.texture }, uNoise: { value: noiseTexture() },
     uCol: { value: col }, uNrm: { value: nrm }, uLf: { value: light.lf }, uLc: { value: light.lc }, uLs: { value: light.ls }, uDc: { value: light.dc }, uDs: { value: light.ds },
     uTop: v3(meta.top.fire, meta.top.candle, meta.top.sky), uEnvLit: n(4),
     uEnv: { value: null }, uEnvAt: v3(), uUnder: { value: null }, uUnderAt: v3(), uBehind: { value: null }, uBehindAt: v3(), uCut: { value: new THREE.Vector4() },
   };
   uniforms.uSunDir.value.normalize();
 
+  const men = people && knights(people, meta, uniforms);
   const group = new THREE.Group();
   const made = new Map();
   const material = (kind, as, extra) => {
@@ -41,6 +43,7 @@ export async function loadManor(renderer, base, weather) {
       const defines = { [kind.toUpperCase()]: 1 };
       if (as && !(extra === 'CAPTURE' && as !== 'special')) defines[as.toUpperCase()] = 1;
       if (extra) defines[extra] = 1;
+      if (men && extra !== 'CAPTURE') defines.FIGURES = 1;
       made.set(key, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, defines, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
     }
     return made.get(key);
@@ -74,6 +77,9 @@ export async function loadManor(renderer, base, weather) {
   const flames = candles(meta.flames, uniforms);
   const motes = dust(uniforms);
   group.add(outside, blaze, spark, flames, motes);
+  const burning = meta.flames.filter((f) => f.t);
+  if (burning.length) group.add(torches(burning, uniforms));
+  if (men) group.add(men.group);
 
   // Near things first, so that whatever they hide is never worked out.
   const p = new THREE.Vector3();
@@ -106,6 +112,7 @@ export async function loadManor(renderer, base, weather) {
   const shoot = (k, eye) => {
     const at = uniforms[`${k}At`].value.copy(eye);
     const hidden = [motes, spark];
+    if (men) hidden.push(men.group);
     const { uRoom, uUnroom, uFade, uLinear, uCut, uFireLit, uFire } = uniforms;
     uCut.value.set(0, 1, 0, -9);
     if (k === 'uUnder') { at.y = -eye.y; uCut.value.w = 0.002; hidden.push(...solid.filter((m) => m.userData.as === 'floor')); }
@@ -140,7 +147,7 @@ export async function loadManor(renderer, base, weather) {
     dress();
   };
   let lite = '';
-  const dress = () => { for (const m of solid) m.material = material(m.userData.kind, m.userData.as, lite); };
+  const dress = () => { for (const m of solid) m.material = material(m.userData.kind, m.userData.as, lite); if (lite) men?.lite(); };
   let todo = [];
   const seat = new THREE.Vector3();
   /** Asks for new pictures from this seat. They are taken one per frame, while the room is still dark. */
@@ -172,12 +179,14 @@ export async function loadManor(renderer, base, weather) {
     }
     if (level === 3) { blaze.material.defines.SHEETS = 2; blaze.material.needsUpdate = true; }
   };
+  if (men) men.group.visible = true;
   await prepare(renderer, group);
-  return { group, uniforms, update, reflectFrom, settle, mood, ease, meta };
+  if (men) men.group.visible = false;
+  return { group, men, uniforms, update, reflectFrom, settle, mood, ease, meta };
 }
 
 /** Where the tall windows on the right let the sun or moon in, as three spans along the wall. */
-function beams(list) {
+function beams(list, glass) {
   const spans = [];
   let y0 = 9;
   let y1 = 0;
@@ -190,5 +199,5 @@ function beams(list) {
     y1 = Math.max(y1, ...pane.map((p) => p[1]));
   }
   const at = (k) => ({ value: new THREE.Vector3(...[0, 1, 2].map((i) => spans[i]?.[k] ?? 99)) });
-  return { uBeamY: { value: new THREE.Vector4(y0, y1, 0, 0) }, uBeamA: at(0), uBeamB: at(1) };
+  return { uBeamY: { value: new THREE.Vector4(y0, y1, glass, 0) }, uBeamA: at(0), uBeamB: at(1) };
 }

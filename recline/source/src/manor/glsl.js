@@ -6,13 +6,14 @@ uniform float uTime, uExposure, uFade, uLinear;
 uniform mat4 uRoom, uUnroom;
 uniform vec3 uFireTint, uCandle, uSky, uSun, uSunDir, uFireAt, uHaze;
 uniform float uFireLit, uFog, uAir, uBeam;
-uniform vec4 uBeamY; uniform vec3 uBeamA, uBeamB; // where the sunlit windows begin and end
+uniform vec4 uBeamY; uniform vec3 uBeamA, uBeamB; // where the sunlit windows begin and end; uBeamY.z: how far to the right their glass is
+uniform vec3 uLow, uHigh; // the room as a box
 uniform sampler2D uFlick, uNoise;
 const vec3 FLAME = vec3(1., .40, .10);
 vec3 eyeAt(){ return (uUnroom * vec4(cameraPosition, 1.)).xyz; }
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // Every corner of the room breathes with the candles that light it.
-float flicker(vec3 P){ return texture(uFlick, vec2(P.x / 9.4 + .5, (P.z + 5.6) / 11.)).r * 1.6; }
+float flicker(vec3 P){ return texture(uFlick, (P.xz - uLow.xz) / (uHigh.xz - uLow.xz)).r * 1.6; }
 // Bright light is eased off by brightness first, not channel by channel, so that firelight stays amber instead of going yellow.
 vec3 aces(vec3 x){ float l = max(dot(x, vec3(.3, .5, .2)), .3) - .3; x *= (.3 + l / (1. + l * 1.35)) / (.3 + l); return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 `;
@@ -23,11 +24,11 @@ vec3 air(vec3 E, vec3 d, float far){
   vec3 q = E - uFireAt; float b = dot(d, q), s = inversesqrt(max(dot(q, q) - b * b, .03));
   vec3 c = FLAME * uFireLit * uAir * s * (atan((far + b) * s) - atan(b * s));
   if (uBeam > 0.) {
-    vec2 k = uSunDir.yz / uSunDir.x, o = E.yz + (4.7 - E.x) * k, v = d.yz - d.x * k;
+    vec2 k = uSunDir.yz / uSunDir.x, o = E.yz + (uBeamY.z - E.x) * k, v = d.yz - d.x * k;
     v += vec2(v.x < 0. ? -1e-4 : 1e-4, v.y < 0. ? -1e-4 : 1e-4);
     vec2 y = (uBeamY.xy - o.x) / v.x; vec3 a = (uBeamA - o.y) / v.y, z = (uBeamB - o.y) / v.y;
     vec3 t0 = max(max(min(a, z), vec3(min(y.x, y.y))), vec3(0.)), t1 = min(min(max(a, z), vec3(max(y.x, y.y))), vec3(far));
-    vec3 len = max(t1 - t0, 0.), deep = clamp(4.7 - (E.x + d.x * (t0 + t1) * .5), 0., 12.);
+    vec3 len = max(t1 - t0, 0.), deep = clamp(uBeamY.z - (E.x + d.x * (t0 + t1) * .5), 0., 12.);
     c += (uSun + uSky * .15) * uBeam * dot(len, exp(-deep * .33));
   }
   return c;
@@ -71,7 +72,7 @@ float glint(vec3 N, vec3 L, vec3 V, float a){
   return a2 / (d * d * max(.1, l * l) * (a * 4. + 2.));
 }
 vec3 walls(vec3 P, vec3 R){ // from P along R to the walls of the room
-  R += vec3(1e-4); vec3 m = max((vec3(-4.75, 0., -5.65) - P) / R, (vec3(4.75, 5., 5.45) - P) / R);
+  R += vec3(1e-4); vec3 m = max((uLow - P) / R, (uHigh - P) / R);
   return P + R * max(.01, min(m.x, min(m.y, m.z)));
 }
 vec3 around(vec3 P, vec3 R, float rough){ return textureLod(uEnv, walls(P, R) - uEnvAt, rough * (1.7 - .7 * rough) * 6.5).rgb; }
@@ -118,6 +119,25 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * uRoom * vec4(position, 1.);
 }`;
 
+// People: each one mesh hung on its bones, lit by what little cubes caught along the way they walk. The rest is FRAGMENT.
+export const FIGURE = COMMON + /* glsl */`
+in float seen; in vec4 tint, mat, bone; out vec3 vP, vN; out vec2 vUv; out vec4 vTint; flat out vec4 vMat; out vec4 vFire, vCandle, vSky; out vec3 vLc, vLs;
+uniform vec4 uBones[BONES * 3]; uniform vec3 uCatch[54]; // three lights, at three heights, from six sides
+vec3 caught(int o, vec3 n){ vec3 q = n * n; ivec3 s = ivec3(lessThan(n, vec3(0.))); return uCatch[o + s.x] * q.x + uCatch[o + 2 + s.y] * q.y + uCatch[o + 4 + s.z] * q.z; }
+vec3 whither(int o, vec3 n){ const vec3 w = vec3(.3, .5, .2); vec3 l = vec3(dot(uCatch[o] - uCatch[o + 1], w), dot(uCatch[o + 2] - uCatch[o + 3], w), dot(uCatch[o + 4] - uCatch[o + 5], w)); return normalize(l + n * (length(l) * .35 + 1e-4)); }
+void main(){
+  int a = int(bone.x + .5) * 3, b = int(bone.y + .5) * 3; float w = bone.z / 255.; vec4 p = vec4(position, 1.);
+  vec4 x = mix(uBones[b], uBones[a], w), y = mix(uBones[b + 1], uBones[a + 1], w), z = mix(uBones[b + 2], uBones[a + 2], w);
+  vP = vec3(dot(x, p), dot(y, p), dot(z, p)); vN = vec3(dot(x.xyz, normal), dot(y.xyz, normal), dot(z.xyz, normal)); vec3 G = normalize(vN);
+  vUv = uv; vTint = tint; vMat = vec4(mat.x * 255., mat.yz, mat.w * 255.); float open = seen;
+  float h = clamp((vP.y - .35) / .7, 0., 1.999); int k = int(h) * 18; h = fract(h);
+  vFire = vec4(mix(caught(k, G), caught(k + 18, G), h) * sqrt(open), open);
+  vCandle = vec4(mix(caught(k + 6, G), caught(k + 24, G), h) * flicker(vP) * open, 1.);
+  vSky = vec4(mix(caught(k + 12, G), caught(k + 30, G), h) * open, 0.);
+  vLc = whither(k + 6, G); vLs = whither(k + 12, G);
+  gl_Position = projectionMatrix * viewMatrix * uRoom * vec4(vP, 1.);
+}`;
+
 export const FRAGMENT = COMMON + UNPACK + FINISH + SURFACE + /* glsl */`
 in vec3 vP, vN; in vec2 vUv; in vec4 vTint; flat in vec4 vMat; out vec4 frag;
 uniform vec3 uTop; uniform float uEmber;
@@ -137,6 +157,20 @@ uniform samplerCube uUnder; uniform vec3 uUnderAt;
 #endif
 #ifdef MIRROR
 uniform samplerCube uBehind; uniform vec3 uBehindAt;
+#endif
+#ifdef FIGURES
+uniform vec4 uMen[2], uFeet[4]; uniform float uHere;
+// What people walking through take away from the light: x, of the fire they stand in front of; y, of everything, close to their feet.
+vec2 shade(vec3 P){
+  vec2 s = vec2(1.), d = uFireAt.xz - P.xz; float dd = dot(d, d);
+  for (int i = 0; i < 2; i++) {
+    vec2 m = uMen[i].xy; float k = clamp(dot(m - P.xz, d) / dd, 0., 1.), gap = length(P.xz + d * k - m), soft = .05 + .34 * k;
+    s.x *= 1. - uMen[i].z * .9 * (1. - smoothstep(max(0., .21 - soft), .21 + soft, gap)) * min(1., .42 / (.65 * k + .01)) * smoothstep(1.95, 1.6, mix(P.y, uFireAt.y, k));
+    vec2 q = P.xz - m; s.y *= 1. - uMen[i].z * .4 * exp(-dot(q, q) * 5. - P.y * 1.6);
+  }
+  for (int i = 0; i < 4; i++) { vec2 q = P.xz - uFeet[i].xy; s.y *= 1. - uFeet[i].z * .8 * exp(-dot(q, q) * 42. - P.y * 9.); }
+  return s;
+}
 #endif
 void main(){
   vec3 uvw = vec3(vUv, floor(vMat.x + .5));
@@ -160,7 +194,8 @@ void main(){
 #endif
   fire /= 1. + dot(fire, vec3(.35, .35, .1)); candle /= 1. + dot(candle, vec3(.14, .14, .04)); // right beside a flame the eye would adapt
 
-#ifdef SPECIAL
+#ifdef FIGURES
+  if (uHere > 0.) { vec2 s = shade(vP); fire *= s.x * mix(1., s.y, .5); candle *= s.y; sky *= s.y; ao *= s.y; }
 #endif
 #ifdef CAPTURE
   if (dot(vP, uCut.xyz) < uCut.w) discard;
@@ -189,7 +224,7 @@ void main(){
 #ifndef LITE
   spec += sky * glint(N, Ls, V, max(a, .12)) * .6 + day * glint(N, uSunDir, V, max(a, .02));
 #endif
-  vec3 f0 = mix(vec3(.045), albedo, metal);
+  vec3 f0 = mix(vec3(mix(.006, .045, smoothstep(.002, .010, dot(albedo, vec3(.3, .5, .2))))), albedo, metal); // soot hardly shines
   vec3 shine = spec * f0; vec3 c = albedo * (1. - metal) * light + shine / (1. + dot(shine, vec3(2.6, 3.0, 1.)) * mix(2.6, 1., metal)) * (.4 + .6 * ao);
 
   // What it mirrors, dimmed where little can be seen from there.
@@ -218,7 +253,7 @@ void main(){
 #endif
 
 #ifdef CAPTURE
-  frag = vec4(seen, dist);
+  frag = vec4(mix(vec3(0.), seen, lessThan(abs(seen - 20.), vec3(20.))), dist); // one bad dot here would spoil every reflection
 #else
   frag = finish(seen, E, -V, dist);
 #endif

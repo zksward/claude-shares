@@ -30,6 +30,8 @@ for n, k in (('vert', 1), ('glass', 2)):
         r[l] = (sum(E) / len(E))[inv].reshape(-1, 3, 3)
         if l in ('candle', 'sky'):
             r[l + '_d'] = (SHARES(E) if len(E) == 3 else np.full((len(E[0]), 3), 1 / 3, 'f4'))[inv].reshape(-1, 3, 3)
+    if J.get('windows') and len(inv):  # no sun above the heads of the windows: what is there leaked in behind the stones
+        q_ = P[K == k]; r['sun'][(q_[..., 2] > max(p[2] for w in J['windows'] for l in w for p in l) - .3) & (q_[..., 0] < J['box']['hi'][0])] = 0
     V[k] = r
 
 # ---- painted light
@@ -84,7 +86,9 @@ mid = np.zeros((len(info), 3)); cnt = np.bincount(OBJ, minlength=len(info))[:, N
 for k in range(3):
     mid[:, k] = np.bincount(OBJ, c[:, k], len(info))
 mid = (mid / cnt)[OBJ]
-cell = lambda p, nx, ny: np.clip(((p[:, 0] + 4.7) / 9.4 * nx).astype(int), 0, nx - 1) * ny + np.clip(((p[:, 1] + 5.4) / 11 * ny).astype(int), 0, ny - 1)
+BX = J.get('box') or dict(lo=[-4.7, -5.4, 0], hi=[4.7, 5.6, 5])
+(X0, Y0), (X1, Y1) = BX['lo'][:2], BX['hi'][:2]
+cell = lambda p, nx, ny: np.clip(((p[:, 0] - X0) / (X1 - X0) * nx).astype(int), 0, nx - 1) * ny + np.clip(((p[:, 1] - Y0) / (Y1 - Y0) * ny).astype(int), 0, ny - 1)
 grp = np.where(own, 100 + cell(c, 2, 2), cell(mid, 2, 4))
 blob, chunks, verts = bytearray(), [], 0
 
@@ -94,11 +98,12 @@ def add(a):
     return o
 
 
+isp = np.array([o['name'] == 'probe' for o in info])[OBJ]
 for k, kind in enumerate(('map', 'vert', 'glass')):
     row = np.full(len(P), -1); row[K == k] = np.arange((K == k).sum())
     g_ = np.where(own, 100, cell(mid, 2, 2)) if kind == 'map' else cell(mid, 1, 2) if kind == 'glass' else grp
-    for g in np.unique(g_[K == k]):
-        t = np.where((K == k) & (g_ == g))[0]
+    for g in np.unique(g_[(K == k) & ~isp]):
+        t = np.where((K == k) & (g_ == g) & ~isp)[0]
         rep = lambda a: np.repeat(a[t], 3, 0)
         cols = dict(pos=js(P[t].reshape(-1, 3)).astype('f4'), nor=np.c_[np.round(js(N[t].reshape(-1, 3)) * 127), np.zeros(3 * len(t))].astype('i1'),
                     uv=np.stack([uv0[t][..., 0], 1 - uv0[t][..., 1]], -1).reshape(-1, 2).astype('f4'), tint=rep(T4), mat=rep(M4))
@@ -117,7 +122,19 @@ for k, kind in enumerate(('map', 'vert', 'glass')):
         idx = rank[inv.ravel()].astype('u4'); verts += len(first)
         chunks.append(dict(kind=kind, group='shell' if g >= 100 else f'part{g}', count=len(idx), verts=len(first), index=add(idx), attrs={a: add(b[first]) for a, b in cols.items()}))
 v = lambda p: [round(float(x), 5) for x in (p[0], p[2], -p[1])]
-json.dump(dict(layers=LAY['count'], top=top, chunks=chunks, emit=emits, lights=[dict(p=v(l['p']), w=l['w'], group=l['group']) for l in J['lights']], flames=[dict(p=v(f['p']), s=f['s']) for f in J['flames']],
+extra = {}
+if isp.any():  # little cubes that were lit along the way that people walk: six directions of light at each
+    t = np.where(isp)[0]
+    row = np.full(len(P), -1); row[K == 1] = np.arange((K == 1).sum())
+    ids = OBJ[t]; pr = []
+    for i in np.unique(ids):
+        q_ = t[ids == i]; n_ = js(N[q_].mean(1)); a = np.abs(n_).argmax(1); d_ = a * 2 + (np.take_along_axis(n_, a[:, None], 1)[:, 0] < 0)
+        pr.append(dict(p=v(P[q_].reshape(-1, 3).mean(0)), **{l: [[round(float(x), 4) for x in V[1][l][row[q_[d_ == j]]].reshape(-1, 3).mean(0)] for j in range(6)] for l in ('fire', 'candle', 'sky')}))
+    extra['probes'] = pr
+if J.get('box'):
+    a_, b_ = v(BX['lo']), v(BX['hi'])
+    extra['box'] = dict(lo=[min(x) for x in zip(a_, b_)], hi=[max(x) for x in zip(a_, b_)], glass=BX['glass'])
+json.dump(dict(**extra, layers=LAY['count'], top=top, chunks=chunks, emit=emits, lights=[dict(p=v(l['p']), w=l['w'], group=l['group']) for l in J['lights']], flames=[dict(p=v(f['p']), s=f['s'], **({'t': 1} if f.get('torch') else {})) for f in J['flames']],
                fire=dict(p=v(J['fire']['p']), w=J['fire']['w'], h=J['fire']['h']), panes=[[v(p) for p in q_] for q_ in J['panes']], sun=v(J['sun'])), open(OUT + 'scene.json', 'w'))
 open(OUT + 'geo.pack', 'wb').write(gzip.compress(bytes(blob), 6))
 print('chunks', len(chunks), 'corners', verts, 'triangles', sum(c['count'] for c in chunks) // 3, 'MB raw', round(len(blob) / 1e6, 1))

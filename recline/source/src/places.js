@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { photoPlace } from './photo-place.js';
 import { woods } from './woods.js';
 import { midnight } from './midnight.js';
+import { castleLive } from './castle.js';
 import { manorLive } from './manor.js';
 
 const NOISE = /* glsl */`
@@ -297,6 +298,7 @@ const LONDON = [
 
 // `mood` is what a place opens with until the reader picks one; `hearth` places have a fire to hear.
 export const PLACES = {
+  castlelive: { label: 'Castle chamber in 3D', mood: 'night', hearth: true, build: () => castleLive('./places/castle-chamber-live') },
   manorlive: { label: 'Dark manor in 3D', mood: 'night', hearth: true, build: () => manorLive('./places/dark-manor-live') },
   midnight: { label: 'Midnight library', mood: 'dusk', build: () => midnight('./places/midnight-library') },
   storm: { label: 'Storm window', mood: 'storm', build: () => photoPlace('./places/storm-window') },

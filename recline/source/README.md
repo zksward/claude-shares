@@ -47,3 +47,9 @@ the web. Furniture and materials are CC0 scans from Poly Haven, read from the fo
     python scripts/places/encode.py storm_window out public/places/storm-window
 
 The rendered layers are not in the published source: copy the site's `places`, `views` and `sounds` folders into `public/` to run it locally.
+
+## The castle chamber and its knights
+
+`scripts/places/castle3d` builds the chamber with the dark manor's tools (`python run.py extract|textures|bake|pack`). Its hangings,
+rugs and pages are drawn for this project. The knights' walk follows recordings from mocap.cs.cmu.edu, a database created with
+funding from NSF EIA-0196217.

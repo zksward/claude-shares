@@ -114,9 +114,9 @@ for L in J['lights']:
     lamp('fire' if L['group'] == 'fire' else 'candle', d, L['p'])
 pan = np.array(J['panes'])
 side = [('x', c) for c in (-2.9, .35, 3.6)] + [('y', c) for c in (-3.05, 3.05)]
-for ax, c0 in side:  # one sheet of sky per window, just outside
+for ax, c0 in [('x', w) for w in J['windows']] if J.get('windows') else side:  # one sheet of sky per window, just outside
     mid = pan.mean(1)
-    q = pan[(np.abs(mid[:, 1] - c0) < 1) & (mid[:, 0] > 4.7) if ax == 'x' else (np.abs(mid[:, 0] - c0) < 1) & (mid[:, 1] > 5.6)].reshape(-1, 3)
+    q = np.array(c0).reshape(-1, 3) if J.get('windows') else pan[(np.abs(mid[:, 1] - c0) < 1) & (mid[:, 0] > 4.7) if ax == 'x' else (np.abs(mid[:, 0] - c0) < 1) & (mid[:, 1] > 5.6)].reshape(-1, 3)
     lo, hi = q.min(0), q.max(0); c = (lo + hi) / 2; o_ = Vector((1, 0, 0) if ax == 'x' else (0, 1, 0))
     d = bpy.data.lights.new('p', 'AREA'); d.shape = 'RECTANGLE'; d.size, d.size_y = max(hi[0] - lo[0], hi[1] - lo[1]), hi[2] - lo[2]
     d.energy = d.size * d.size_y * 4

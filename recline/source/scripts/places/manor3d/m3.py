@@ -238,6 +238,13 @@ def lamp(p, power=8, color=(1, .52, .2), radius=.05):
     LIGHTS.append(dict(p=list(p), w=power, c=list(color), r=radius, group='candle'))
 
 
+def torch(p, power=30, size=1.0):
+    """A burning torch or cresset: p is where the flame begins."""
+    p = Vector(p)
+    FLAMES.append(dict(p=list(p), s=size, torch=True))
+    LIGHTS.append(dict(p=[p.x, p.y, p.z + .13 * size], w=power, c=[1, .42, .12], r=.05 * size, group='candle'))
+
+
 def wax(at, h, r=.011, mat=None, power=2.6, lean=0):
     """A candle standing at `at`, with its wick, lit."""
     mat = mat or solid('wax', (.80, .68, .48), .42, wax=1.0)
@@ -345,7 +352,7 @@ def look(path, eye, to, fov=60, size=(960, 640), samples=40, fill=0.0, exposure=
     b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (1, .55, .18, 1), 14
     for f in FLAMES:
         o = kit.lathe('fl', [(.0001, 0), (.0058, .012), (.003, .03), (.0001, .043)], fl, 8)
-        o.location, o.scale = f['p'], (f['s'],) * 3
+        o.location, o.scale = f['p'], (f['s'] * (6 if f.get('torch') else 1),) * 3
         o.visible_shadow = o.visible_diffuse = False
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
     w.node_tree.nodes['Background'].inputs[0].default_value = (.35, .45, .7, 1)

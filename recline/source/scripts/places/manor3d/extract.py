@@ -17,6 +17,8 @@ import shell
 OUT = sys.argv[1].rstrip('/') + '/'
 S = 2048
 room.build(*sys.argv[2:3])
+if hasattr(shell, 'probes'):
+    shell.probes()
 objs = m3.finish()
 mats = list(m3.MATS)
 P, N, UV, MAT, OBJ, info = [], [], [], [], [], []
@@ -69,7 +71,7 @@ P, N, UV, MAT, OBJ = (np.concatenate(a) for a in (P, N, UV, MAT, OBJ))
 g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-12
 # nobody sees what faces down onto the floor or out through a wall
 c = P.mean(1)
-hide = (c[:, 2] < .004) & (g[:, 2] < -.5) | (c[:, 0] < -4.695) & (g[:, 0] < -.5) | (c[:, 1] < -5.395) & (g[:, 1] < -.5) & (np.abs(c[:, 0]) > 1.2) | (c[:, 2] > 4.995) & (g[:, 2] > .5)
+hide = (c[:, 2] < .004) & (g[:, 2] < -.5) if hasattr(shell, 'BOX') else (c[:, 2] < .004) & (g[:, 2] < -.5) | (c[:, 0] < -4.695) & (g[:, 0] < -.5) | (c[:, 1] < -5.395) & (g[:, 1] < -.5) & (np.abs(c[:, 0]) > 1.2) | (c[:, 2] > 4.995) & (g[:, 2] > .5)
 P, N, UV, MAT, OBJ, g, c = (a[~hide] for a in (P, N, UV, MAT, OBJ, g, c))
 kind = np.array([o['kind'] for o in info])[OBJ]
 smap = kind == 'map'
@@ -82,7 +84,7 @@ _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.reshape(-1, 3)
 e = np.concatenate([inv[:, :2], inv[:, 1:]]); nv = inv.max() + 1
 _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (nv, nv)), False)
 _, chart = np.unique(lab[inv[:, 0]], return_inverse=True); nc = chart.max() + 1
-CM = {'shell_floor': 1.5, 'shell_wall': 1.8, 'shell_ceil': 3.2, 'shell_ground': 3, 'shell_field': 2.4}  # centimetres of wall per dot
+CM = {'shell_web': 4, 'shell_passage': 5, 'shell_firebox': 2.6, 'shell_reveal': 2.6, 'shell_hood': 2.4, 'shell_floor': 1.5, 'shell_wall': 1.8, 'shell_ceil': 3.2, 'shell_ground': 3, 'shell_field': 2.4}  # centimetres of wall per dot
 dens = np.array([CM.get(o['name'], 1.4 if o['name'].startswith(('seating', 'bar_counter', 'bar_top')) else 1.9) for o in info])
 ccm = np.zeros(nc); ccm[chart] = dens[OBJ[idx]]
 A = sg // 2; b = np.where(A == 0, 1, 0); d = np.where(A == 2, 1, 2)
@@ -131,6 +133,7 @@ for m in mats:
 turn, height = math.radians(70), math.radians(33)
 np.savez(OUT + 'mesh.npz', P=P.astype('f4'), N=N.astype('f4'), uv0=UV.astype('f4'), uv1=uv1.astype('f4'), MAT=MAT, OBJ=OBJ, kind=np.select([kind == 'map', kind == 'vert'], [0, 1], 2))
 json.dump(dict(mats={m: {k: v for k, v in q.items() if k != 'own'} for m, q in m3.MATS.items()}, names=mats, objs=info, albedo=alb, lights=m3.LIGHTS, flames=m3.FLAMES, fire=shell.FIRE, panes=[[list(map(float, p)) for p in q] for q in shell.PANES],
+               box=getattr(shell, 'BOX', None), windows=[[[list(map(float, p)) for p in q] for q in w] for w in getattr(shell, 'WINDOWS', [])],
                sun=[math.sin(turn) * math.cos(height), math.cos(turn) * math.cos(height), math.sin(height)]), open(OUT + 'raw.json', 'w'))
 print('triangles', len(P), {k: int((kind == k).sum()) for k in ('map', 'vert', 'glass')}, 'charts', nc, 'dot size x', round(s, 2), 'rows', used, 'filled', round(wh.prod(1).sum() / S / S, 2))
 pics = {(q['a'], q['n'], q['r'], q['arm']) for q in m3.MATS.values() if q['a']}

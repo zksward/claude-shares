@@ -201,6 +201,7 @@ export class Reader {
     const room = this.places.current?.userData;
     if (!room?.move) return;
     room.info.then(() => { if (this.mode === 'places') { this.menu.draw(); this.dirty = true; } }, () => {});
+    if (room.guests) room.guests.on = this.settings.guests;
     room.move(this.settings.seats[this.settings.place] ?? 0, this.mood, this.renderer).catch((e) => console.error('This place could not be loaded', e));
   }
 
@@ -350,6 +351,13 @@ export class Reader {
         out.push({ id: 'seat-', label: '‹', size: 52, x: m, y, w: 90, h: 78, act: go(-1) });
         out.push({ label: seats[k], size: 36, x: m + 100, y, w: iw - 200, h: 78 });
         out.push({ id: 'seat+', label: '›', size: 52, x: m + iw - 90, y, w: 90, h: 78, act: go(1) });
+        y += 104;
+      }
+      const { guests } = this.passthrough ? {} : this.places.current?.userData ?? {};
+      if (guests) { // people who now and then walk through
+        const each = (iw - 20) / 2;
+        out.push({ id: 'guests', label: s.guests ? `${guests.name}: now and then` : `${guests.name}: never`, size: 34, on: s.guests, x: m, y, w: each, h: 78, act: () => { this.set({ guests: !s.guests }); guests.on = this.settings.guests; } });
+        out.push({ id: 'call', label: guests.here ? 'They are here' : 'Call them in now', size: 34, x: m + each + 20, y, w: each, h: 78, act: () => { if (!guests.here) { guests.call(); this.setMode(null); } } });
         y += 104;
       }
       all.slice(this.scroll, this.scroll + per).forEach(([id, p], i) => {
@@ -680,6 +688,7 @@ export class Reader {
     const { current } = this.places;
     const { at, in: frame } = current?.userData.hearth ?? { at: ambience.HEARTHS[this.settings.place], in: current?.children[0] };
     ambience.place({ fire: at && frame ? SPOT.fromArray(at).applyMatrix4(frame.matrixWorld).toArray(HEARTH) : null, ears: this.head });
+    for (const step of current?.userData.heard?.splice(0) ?? []) if (this.settings.sound && !this.passthrough) ambience.clank(step, this.head);
   }
 
   tick(time, frame) {

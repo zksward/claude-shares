@@ -455,6 +455,94 @@ export function place({ fire: spot, ears }) {
   shade.frequency.setTargetAtTime(14000 - 8500 * behind, t, 0.05);
 }
 
+// ---- Armor ------------------------------------------------------------------------------------
+
+let hall; // a big stone room answering
+const plate = [];
+
+/** One armored step: the foot's weight on stone, the sole's click, then plates, straps and mail settling after it. */
+function stride(d, rate, heavy) {
+  const ring = (at, f, slow, g) => {
+    const a = Math.floor(at * rate);
+    const p = Math.random() * 6.28;
+    for (let i = 0; i < slow * 7 * rate && a + i < d.length; i++) d[a + i] += g * Math.min(1, i / 9) * Math.exp(-i / (slow * rate)) * Math.sin(p + (i * f * 6.283) / rate);
+  };
+  const rustle = (at, long, g, bright) => {
+    const a = Math.floor(at * rate);
+    let y = 0;
+    let z = 0;
+    for (let i = 0; i < long * rate && a + i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      y += (w - y) * bright; z += (y - z) * 0.12;
+      const x = i / (long * rate);
+      d[a + i] += g * (y - z) * Math.sin(x * Math.PI) ** 2 * (0.5 + 0.5 * Math.random());
+    }
+  };
+  if (heavy) {
+    ring(0, between(62, 84), 0.045, 0.42);
+    ring(0.004, between(130, 190), 0.022, 0.30);
+  }
+  for (const [at, g] of [[0, 1], [between(0.07, 0.11), 0.55]]) { // heel, then sole
+    snap(d, rate, at, 0.5 * g, 0.0035, 0.35);
+    for (const f of [820, 1730, 2650]) ring(at, f * between(0.85, 1.15), between(0.006, 0.016), 0.12 * g);
+  }
+  const loose = heavy ? 9 : 6;
+  for (let k = 0; k < loose; k++) { // thin steel is damped by what it is strapped to, so each plate only chinks
+    const at = 0.02 + 0.3 * Math.random() ** 1.4;
+    const f = between(1500, 4300);
+    const g = 0.34 * Math.random() ** 1.5 * Math.exp(-at * 4);
+    for (const m of [1, 1.47, 2.09, 2.76]) ring(at, f * m * between(0.97, 1.03), between(0.010, 0.045) / m, g / m);
+  }
+  rustle(0.02, between(0.22, 0.34), 0.10, 0.75);
+}
+
+/**
+ * Something heard once from somewhere in the room.
+ * @param {{ at: number[], loud: number }} what  where in the world; how hard a step falls, or 9 for the foot of a halberd set down on stone
+ * @param {{ elements: ArrayLike<number> }} ears the head's Matrix4
+ */
+export function clank({ at, loud }, ears) {
+  if (!ctx || ctx.state !== 'running' || !Object.values(levelsNow).some(Boolean)) return;
+  if (!plate.length) {
+    for (let k = 0; k < 11; k++) {
+      const b = ctx.createBuffer(1, ctx.sampleRate * 0.7, ctx.sampleRate);
+      const d = b.getChannelData(0);
+      if (k < 10) stride(d, ctx.sampleRate, k < 7);
+      else { // wood shod with iron, set down on a flagstone
+        snap(d, ctx.sampleRate, 0, 0.6, 0.003, 0.4);
+        for (const [f, slow, g] of [[210, 0.05, 0.5], [540, 0.028, 0.28], [1240, 0.03, 0.2], [2870, 0.05, 0.12]]) for (let i = 0; i < slow * 7 * ctx.sampleRate; i++) d[i] += g * Math.min(1, i / 12) * Math.exp(-i / (slow * ctx.sampleRate)) * Math.sin((i * f * 6.283) / ctx.sampleRate);
+      }
+      plate.push(b);
+    }
+    const b = ctx.createBuffer(2, ctx.sampleRate * 2, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      let dull = 0;
+      for (let i = 0; i < d.length; i++) {
+        const t = i / ctx.sampleRate;
+        dull += (Math.random() * 2 - 1 - dull) * (0.10 + 0.5 * Math.exp(-t * 4));
+        d[i] = t < 0.012 ? 0 : dull * Math.exp(-t * 3.6) * Math.min(1, (2 - t) * 4);
+      }
+    }
+    hall = new ConvolverNode(ctx, { buffer: b });
+    chain(hall, gain(0.55), out);
+  }
+  const e = ears.elements;
+  const v = [at[0] - e[12], at[1] - e[13], at[2] - e[14]];
+  const [x, y, z] = [0, 4, 8].map((k) => v[0] * e[k] + v[1] * e[k + 1] + v[2] * e[k + 2]);
+  const far = Math.hypot(x, y, z);
+  const staff = loud > 2;
+  const s = new AudioBufferSourceNode(ctx, { buffer: plate[staff ? 10 : loud < 0.8 ? 7 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 7)], playbackRate: between(0.93, 1.08) });
+  const spot = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.6, rolloffFactor: 1.1, positionX: x, positionY: y, positionZ: z });
+  const g = gain((staff ? 0.30 : 0.17 + 0.09 * loud) * between(0.8, 1.1));
+  const dull = filter('lowpass', Math.max(2600, 11000 - far * 900));
+  const back = gain(0.30); // the room answers about as loudly wherever they are
+  chain(s, g, dull, spot, out);
+  chain(dull, back, hall);
+  s.onended = () => { spot.disconnect(); back.disconnect(); };
+  s.start();
+}
+
 /** @param {number} power 0 to 1  @param {number} side -1 left to 1 right */
 export function thunder(power, side) {
   if (!parts.rain || ctx.state !== 'running') return;

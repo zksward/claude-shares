@@ -16,6 +16,7 @@ export async function fetchManor(renderer, base) {
     return t;
   };
   const meta = await get('scene.json', 'json');
+  meta.box ??= { lo: [-4.75, 0, -5.65], hi: [4.75, 5, 5.45], glass: 4.7 };
   const n = meta.layers;
   const ktx = new KTX2Loader().detectSupport(renderer);
   const stack = async (k) => {
@@ -33,11 +34,12 @@ export async function fetchManor(renderer, base) {
     return t;
   };
   const unzip = async (f) => new Response(new Blob([await get(f)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const people = meta.probes && Promise.all([get('knights.json', 'json'), unzip('knights.pack')]);
   const [geo, lf, lc, ls, dc, ds, col, nrm] = await Promise.all([
     unzip('geo.pack'), image('lm_fire.webp'), image('lm_candle.webp'), image('lm_sky.webp'), image('ld_candle.webp'), image('ld_sky.webp'), stack('a'), stack('n'),
   ]);
   ktx.dispose();
-  return { meta, light: { lf, lc, ls, dc, ds }, col, nrm, parts: sort(meta, geo) };
+  return { meta, light: { lf, lc, ls, dc, ds }, col, nrm, parts: sort(meta, geo), people: await people };
 }
 
 /** Splits off what needs a shader of its own (floor, mirror, things that glow) so that everything else stays plain. */

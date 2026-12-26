@@ -15,7 +15,7 @@ const SEATS = [ // right, height of the eyes, forward (metres), degrees to the r
 //   sky      light from the windows; sun: the sun or moon itself; beam: how much it shows in the air
 //   haze     color of the air, fog how thick it is, air how much firelight hangs in it
 //   open     how readily dim corners mirror the room
-const base = { fire: 1, tint: [0.80, 0.93, 1.25], ember: 1.2, candle: [0.80, 0.93, 1.25], flame: 1, sky: [0.4, 0.42, 0.46], sun: [0, 0, 0], beam: 0, exposure: 6.8, haze: [0.004, 0.0034, 0.003], fog: 0.012, air: 0.004, open: 5, seen: 1 };
+export const base = { fire: 1, tint: [0.80, 0.93, 1.25], ember: 1.2, candle: [0.80, 0.93, 1.25], flame: 1, sky: [0.4, 0.42, 0.46], sun: [0, 0, 0], beam: 0, exposure: 6.8, haze: [0.004, 0.0034, 0.003], fog: 0.012, air: 0.004, open: 5, seen: 1 };
 const LIGHT = {
   storm: { ...base },
   sunny: { ...base, fire: 0.55, candle: [0.16, 0.18, 0.24], flame: 0.35, sky: [3.4, 3.1, 2.7], sun: [3.4, 2.7, 1.8], beam: 0.0008, exposure: 6, haze: [0.012, 0.011, 0.009], open: 2, seen: 0.8 },
@@ -38,7 +38,15 @@ function curtain() {
   return mesh;
 }
 
-export function manorLive(dir) {
+export const manorLive = (dir) => liveRoom(dir, { seats: SEATS, light: LIGHT });
+
+/**
+ * A room that is really there, from the files in `dir`.
+ * @param {{ seats: Array, light: object, guests?: string }} room  `light` has an entry for each mood; `guests` names the people who now and then walk
+ *   through, if any do: then `userData.guests` can call them
+ */
+export function liveRoom(dir, { seats: SEATS, light: LIGHT, guests }) {
+  const base = LIGHT.storm;
   const place = new THREE.Group();
   const { userData } = place;
   userData.photo = true;
@@ -165,6 +173,26 @@ export function manorLive(dir) {
     while (log.length > 1 && time - log[0][0] > 2) time -= log.shift()[0];
   }
 
+  // ---- People passing through ----
+  let next = 35; // seconds until they come: soon after sitting down, then every few minutes
+  let act = 0;
+  if (guests) {
+    userData.heard = []; // their steps, for the sounds: { at: [x, y, z] in the world, loud }
+    userData.guests = { name: guests, on: true, get here() { return !!room?.men?.now; }, call() { next = 0; } };
+  }
+  const step = new THREE.Vector3();
+  function visit(dt) {
+    const { men } = room;
+    if (userData.scene) { men.show(...userData.scene); return; } // [act, seconds]: for pictures and tests
+    if (!men.now) {
+      next -= dt;
+      if (next > 0) return;
+      men.enter(act++);
+      next = 140 + Math.random() * 130;
+    }
+    for (const { at: where, loud } of men.tick(dt)) if (userData.heard.length < 12) userData.heard.push({ at: step.fromArray(where).applyMatrix4(room.group.matrixWorld).toArray(), loud });
+  }
+
   /** Called before every picture. `gap` is the seconds since the last one. */
   userData.tick = (_head, gap = 0, session = null) => {
     if (!userData.now) return;
@@ -182,6 +210,7 @@ export function manorLive(dir) {
     const flash = weather.uFlash.value.x; // lightning comes in at the windows
     uSky.value.set(...l.sky).addScalar(flash * 7);
     room.update(clock % 3600);
+    if (room.men) { if (userData.guests.on || !next || room.men.now || userData.scene) visit(held ? 0 : dt); }
     if (stale) { stale = false; room.reflectFrom(at); }
     if (!ready) ready = room.settle(held);
     uFade.value = held ? 1 : settle(uFade.value, ready ? fade : 0, 1 - Math.exp(-dt * 7));

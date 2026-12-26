@@ -21,9 +21,9 @@ export function panes(list, uniforms, weather) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setIndex(idx);
-  const { uRoom, uUnroom, uFade, uLinear, uSunDir, uEnv, uEnvAt, uExposure } = uniforms;
+  const { uRoom, uUnroom, uFade, uLinear, uSunDir, uEnv, uEnvAt, uExposure, uLow, uHigh } = uniforms;
   return own(new THREE.Mesh(g, new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { ...weather, uRoom, uUnroom, uFade, uLinear, uSunDir, uEnv, uEnvAt, uExposure },
+    side: THREE.DoubleSide, uniforms: { ...weather, uRoom, uUnroom, uFade, uLinear, uSunDir, uEnv, uEnvAt, uExposure, uLow, uHigh },
     vertexShader: /* glsl */`
       varying vec2 vUv; varying vec3 vLocal, vRay, vIn; uniform mat4 uRoom, uUnroom;
       void main(){
@@ -36,7 +36,7 @@ export function panes(list, uniforms, weather) {
 }
 
 const GARDEN = /* glsl */`
-uniform float uNight, uLinear, uExposure; uniform vec3 uSunDir, uEnvAt; uniform samplerCube uEnv; varying vec3 vIn;
+uniform float uNight, uLinear, uExposure; uniform vec3 uSunDir, uEnvAt, uLow, uHigh; uniform samplerCube uEnv; varying vec3 vIn;
 // A calm, clear night: a moon, a few thin clouds, old trees standing in ground mist, and a lawn running down to them.
 vec3 garden(vec3 d, vec3 moon, float lod){
   d = normalize(d); float az = atan(d.x, -d.z), up = d.y, m = max(dot(d, moon), 0.);
@@ -97,7 +97,7 @@ void main(){
     c = mix(c, min(lens, c * 2.4 + .03), drop.z * .85);
   } else c = weather(beyond(d + vec3(tilt * .5, 0.), moon, .2), d);
   // The room, faint in the glass, as it is on any lit evening.
-  vec3 R = reflect(ray, vIn) + vec3(tilt.x, tilt.y, tilt.x) * 1.5, m = max((vec3(-4.75, 0., -5.65) - vLocal) / R, (vec3(4.75, 5., 5.45) - vLocal) / R);
+  vec3 R = reflect(ray, vIn) + vec3(tilt.x, tilt.y, tilt.x) * 1.5, m = max((uLow - vLocal) / R, (uHigh - vLocal) / R);
   float nv = abs(dot(ray, vIn)); vec3 room = textureLod(uEnv, vLocal + R * max(.01, min(m.x, min(m.y, m.z))) - uEnvAt, 0.).rgb;
   c += room * uExposure * (.05 + .95 * pow(1. - nv, 5.));
   gl_FragColor = vec4(pow(tone(c), vec3(1. / 2.2)) * uFade + (h2(gl_FragCoord.xy) - .5) / 200., 1.);
@@ -108,8 +108,8 @@ export function dust(uniforms, n = 360) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => { const x = Math.sin(i * 91.7) * 47453.5453; return x - Math.floor(x); }), 3));
   return own(new THREE.Points(g, add({ uniforms, vertexShader: COMMON + /* glsl */`
-    out vec3 vC; void main(){ vec3 q = fract(position + vec3(sin(uTime * .05 + position.y * 40.) * .03, -uTime * .003 * (.4 + position.x), cos(uTime * .04 + position.x * 50.) * .02)), P = vec3(q.x * 9. - 4.5, q.y * 3.8 + .1, q.z * 10.4 - 5.4);
-      vec4 c = viewMatrix * uRoom * vec4(P, 1.); float z = -c.z, tw = sin(uTime * .8 + position.z * 90.); vec2 o = P.yz + (4.7 - P.x) * uSunDir.yz / uSunDir.x; vec3 i = step(uBeamA, vec3(o.y)) * step(vec3(o.y), uBeamB);
+    out vec3 vC; void main(){ vec3 q = fract(position + vec3(sin(uTime * .05 + position.y * 40.) * .03, -uTime * .003 * (.4 + position.x), cos(uTime * .04 + position.x * 50.) * .02)), P = vec3(mix(uLow.x + .25, uHigh.x - .25, q.x), q.y * 3.8 + .1, mix(uLow.z + .25, uHigh.z - .35, q.z));
+      vec4 c = viewMatrix * uRoom * vec4(P, 1.); float z = -c.z, tw = sin(uTime * .8 + position.z * 90.); vec2 o = P.yz + (uBeamY.z - P.x) * uSunDir.yz / uSunDir.x; vec3 i = step(uBeamA, vec3(o.y)) * step(vec3(o.y), uBeamB);
       float lit = step(uBeamY.x, o.x) * step(o.x, uBeamY.y) * (i.x + i.y + i.z) * step(.0001, uBeam); vec3 f = P - uFireAt;
       vC = (uSun * lit * .30 + FLAME * uFireLit * .02 / (dot(f, f) + .4)) * smoothstep(.25, .8, z) * smoothstep(9., 3., z) * (.35 + .65 * tw * tw); gl_Position = projectionMatrix * c; gl_PointSize = clamp(5. / z, 1.5, 6.); }`,
     fragmentShader: COMMON + 'in vec3 vC; out vec4 frag; void main(){ float r = length(gl_PointCoord - .5) * 2.; frag = vec4(vC * smoothstep(1., .2, r) * uFade, 0.); }' })), 'dust', -14.7);

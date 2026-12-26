@@ -25,7 +25,7 @@ def op(p, mode='RGB'):
 lin = lambda a: np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
 srgb = lambda c: (np.clip(np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - .055), 0, 1) * 255 + .5).astype('u1')
 layers, used = [None], {}
-for name in {J['objs'][i]['mat']: 0 for i in range(len(J['objs']))}:
+for name in {o['mat']: 0 for o in J['objs']} | {n: 0 for n in J.get('extra', [])}:
     q = J['mats'][name]
     if not (q['a'] or q['n']):
         used[name] = dict(layer=0, gain=1.0)
