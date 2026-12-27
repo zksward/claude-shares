@@ -200,9 +200,10 @@ export class Reader {
   settle() {
     const room = this.places.current?.userData;
     if (!room?.move) return;
-    room.info.then(() => { if (this.mode === 'places') { this.menu.draw(); this.dirty = true; } }, () => {});
+    const redraw = () => { if (this.mode === 'places') { this.menu.draw(); this.dirty = true; } };
+    room.info.then(redraw, () => {});
     if (room.guests) room.guests.on = this.settings.guests;
-    room.move(this.settings.seats[this.settings.place] ?? 0, this.mood, this.renderer).catch((e) => console.error('This place could not be loaded', e));
+    room.move(this.settings.seats[this.settings.place] ?? 0, this.mood, this.renderer).then(redraw).catch((e) => console.error('This place could not be loaded', e));
   }
 
   // ---- Controls ---------------------------------------------------------------------------
