@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}</style>
+<script type="importmap">{"imports":{"three":"/repo/node_modules/three/build/three.module.js","three/examples/jsm/":"/repo/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// Shows one ship against black space, lit like the asteroid is. shot({ name, dist, yaw, pitch, fov, sun, shine, t, state, turn, up })
+import * as THREE from 'three'; import { loadFleet } from '/repo/src/space/fleet.js';
+const W = innerWidth, H = innerHeight, D = Math.PI / 180;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.outputColorSpace = THREE.LinearSRGBColorSpace; document.body.append(r.domElement);
+const u = { uTime: { value: 0 }, uFade: { value: 1 }, uExposure: { value: 1 }, uLinear: { value: 0 }, uUnroom: { value: new THREE.Matrix4() }, uSunDir: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(3.1, 2.95, 2.75) }, uShine: { value: new THREE.Vector3(.10, .13, .19) }, uShineDir: { value: new THREE.Vector3() } };
+const scene = new THREE.Scene(); const camera = new THREE.PerspectiveCamera(50, W / H, .1, 2000); let fleet = null; let now = null;
+const way = (az, el) => new THREE.Vector3(Math.sin(az * D) * Math.cos(el * D), Math.sin(el * D), -Math.cos(az * D) * Math.cos(el * D)); // azimuth from ahead (-z) to the right
+window.shot = async ({ name, dist, yaw = 90, pitch = 10, fov = 40, sun = [70, 33], shine = [-60, -10], t = 100, state = {}, at = [0, 0, 0], roll = 0, pose, ease }) => {
+  fleet ??= await loadFleet(r, '/fleet/', u); const s = fleet.ships[name]; if (now && now !== s) { scene.remove(now.object); now.free(); } now = s; scene.add(s.object); await s.load(); if (ease !== undefined) fleet.ease(ease);
+  u.uSunDir.value.copy(way(...sun)); u.uShineDir.value.copy(way(...shine)); u.uTime.value = t; s.update(t, 0, { beam: 0, blink: 0, ...(/saucer|scout/.test(name) && { ground: [.16, .13, .10] }), ...state });
+  s.object.rotation.set(0, 0, roll * D); camera.fov = fov; camera.updateProjectionMatrix(); const c = new THREE.Vector3(...at); camera.position.copy(way(yaw, pitch)).multiplyScalar(dist).add(c); camera.up.set(0, 1, 0); camera.lookAt(c);
+  if (pose) { camera.position.set(...pose.from); camera.lookAt(...pose.to); }
+  r.render(scene, camera); const e = r.getContext().getError(); return { png: r.domElement.toDataURL('image/png'), info: { ...r.info.render, e } };
+};
+window.names = async () => { fleet ??= await loadFleet(r, '/fleet/', u); return Object.entries(fleet.ships).map(([n, s]) => [n, s.length, s.triangles]); };
+window.ready = 1;
+</script>

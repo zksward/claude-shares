@@ -48,6 +48,17 @@ the web. Furniture and materials are CC0 scans from Poly Haven, read from the fo
 
 The rendered layers are not in the published source: copy the site's `places`, `views` and `sounds` folders into `public/` to run it locally.
 
+## The asteroid ride
+
+A camp on a small asteroid that flies past twenty worlds in 32 minutes, with ships and saucers calling in between. `src/asteroid.js` holds the
+seats and the six skies, `src/space/flight.js` the timetable (what passes, when, how near), `src/space/worlds.js` and `fleet.js` draw what passes.
+`scripts/places/asteroid3d` makes the rock and the camp with the dark manor's tools (`python run.py extract|textures|bake|pack`), and the worlds and
+ships (`worlds_*.py`, `fleet*.py`). `node test/asteroid.mjs seats` and `... flight` check it.
+
+Thanks to: the [HYG star database](https://github.com/astronexus/HYG-Database) by David Nash (CC BY-SA 4.0), from which the stars are drawn, so
+`stars.bin` is shared under the same license; NASA, JPL, USGS and JAXA (Kaguya) for the maps of the planets and moons; NASA 3D Resources for the spacecraft; the
+[three-globe](https://github.com/vasturiano/three-globe) examples (MIT) for pictures of the Earth. The nebulae, clouds, giant planets' weather and all other ships are our own.
+
 ## The castle chamber and its knights
 
 `scripts/places/castle3d` builds the chamber with the dark manor's tools (`python run.py extract|textures|bake|pack`). Its hangings,

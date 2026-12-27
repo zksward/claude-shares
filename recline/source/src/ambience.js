@@ -184,6 +184,23 @@ const PARTS = {
   },
   crickets(to) { chain(loop(crickets()), filter('lowpass', 6500), gain(0.10), to); },
   birds(to) { chain(loop(birds()), filter('lowpass', 7000), gain(0.16), to); },
+  space(to) {
+    // Space has no sound, so this is what it feels like: a few low, warm notes that come and go, and a glimmer far above.
+    const soft = filter('lowpass', 900, 0.3);
+    chain(soft, gain(0.05), to);
+    [[55, 0.45], [82.4, 0.55], [110, 0.6], [164.8, 0.34], [220, 0.22], [277.2, 0.15], [329.6, 0.13], [493.9, 0.07]].forEach(([f, loud], i) => {
+      const swell = gain(loud * 0.25);
+      chain(loop(wander(31 + i * 7, 0.12)), gain(loud), swell.gain);
+      for (const [k, side] of [[1, -0.6], [1.0035, 0.6]]) {
+        const o = new OscillatorNode(ctx, { type: i < 3 ? 'triangle' : 'sine', frequency: f * k });
+        chain(o, swell);
+        o.start();
+        chain(swell, new StereoPannerNode(ctx, { pan: side * (i % 2 ? 1 : -1) * 0.6 }), soft);
+      }
+    });
+    chimes = gain(1);
+    chain(chimes, to);
+  },
   owl(to) { hoots = gain(1); chain(hoots, filter('lowpass', 1500), to); },
   clock(to) { chain(loop(pendulum()), filter('lowpass', 2600), gain(0.11), to); },
   hearth(to) {
@@ -217,7 +234,7 @@ const PARTS = {
   },
 };
 const parts = {};
-const ROOMY = { hearth: 0.5, clock: 0.9, owl: 1.6 }; // how much of these the room gives back
+const ROOMY = { space: 1.2, hearth: 0.5, clock: 0.9, owl: 1.6 }; // how much of these the room gives back
 let room;
 let rest;
 
@@ -228,6 +245,7 @@ let bed; // the steady part of it
 let from; // where it is
 let shade; // duller when it is behind the reader
 let hoots;
+let chimes;
 let strength = 1;
 
 const between = (a, b) => a + Math.random() * (b - a);
@@ -375,7 +393,22 @@ function hoot(t) {
   }, hoots);
 }
 
-const KINDS = { ...FIRE, owl: { next: () => wait(70), play: hoot } };
+/** One or two far, glassy notes. */
+function glimmer(t) {
+  const notes = [659.3, 740, 880, 987.8, 1318.5];
+  const n = Math.random() < 0.4 ? 2 : 1;
+  once(t, 7, between(-0.8, 0.8), (d, rate) => {
+    for (let k = 0; k < n; k++) {
+      const f = notes[Math.floor(Math.random() * notes.length)];
+      const a = Math.floor(k * between(0.5, 1.1) * rate);
+      for (const [m, slow, g] of [[1, 1.5, 0.020], [2.004, 0.8, 0.006], [3.01, 0.4, 0.003]]) for (let i = 0; a + i < d.length; i++) d[a + i] += g * Math.min(1, i / (0.05 * rate)) * Math.exp(-i / (slow * rate)) * Math.min(1, (d.length - a - i) / rate) * Math.sin((i * f * m * 6.283) / rate);
+    }
+  }, chimes);
+}
+
+// Sounds that come now and then, with the part of the mix each belongs to.
+const LONELY = { owl: { next: () => wait(70), play: hoot, to: () => hoots }, space: { next: () => wait(16), play: glimmer, to: () => chimes } };
+const KINDS = { ...FIRE, ...LONELY };
 const due = {};
 let levelsNow = {};
 let tending;
@@ -384,9 +417,9 @@ let tending;
 export function tend(seconds = 1.5) {
   const now = ctx.currentTime;
   for (const [name, kind] of Object.entries(KINDS)) {
-    const on = name === 'owl' ? levelsNow.owl && hoots : levelsNow.hearth && fire;
+    const on = LONELY[name] ? levelsNow[name] && kind.to() : levelsNow.hearth && fire;
     if (!on) { delete due[name]; continue; }
-    due[name] ??= now + kind.next() * (name === 'owl' ? 0.3 : 1);
+    due[name] ??= now + kind.next() * (LONELY[name] ? 0.3 : 1);
     while (due[name] < now + seconds) {
       if (due[name] >= now) kind.play(due[name]); // after a pause, carry on from here instead of catching up
       else due[name] = now;
@@ -426,7 +459,7 @@ export function play(levels, { strength: burning = 1 } = {}) {
   }
   bed?.gain.setTargetAtTime(0.35 + 0.65 * strength, ctx.currentTime, 1.5);
   clearInterval(tending);
-  if (levels.hearth || levels.owl) { tend(); tending = setInterval(() => tend(), 400); }
+  if (levels.hearth || levels.owl || levels.space) { tend(); tending = setInterval(() => tend(), 400); }
   if (!on) rest = setTimeout(() => ctx.suspend(), 2500);
 }
 
@@ -453,6 +486,47 @@ export function place({ fire: spot, ears }) {
   for (const [p, v] of [[from.positionX, x], [from.positionY, y], [from.positionZ, z]]) p.setTargetAtTime(v, t, 0.03);
   const behind = Math.max(0, z / Math.hypot(x, y, z)); // the ears themselves are duller towards the back
   shade.frequency.setTargetAtTime(14000 - 8500 * behind, t, 0.05);
+}
+
+// ---- Ships ------------------------------------------------------------------------------------
+
+let ship; // one voice is enough: the nearest craft
+/**
+ * The hum of a ship going by.
+ * @param {{ at: number[], kind: 'saucer' | 'engine' | 'whoosh', loud: number } | null} what  where, in `frame`'s own axes; how loud at 20 m, 0 to 1
+ * @param {{ elements: ArrayLike<number> }} ears the head's Matrix4  @param {{ matrixWorld: object }} frame
+ */
+export function hum(what, ears, frame) {
+  if (!ctx || ctx.state !== 'running' || (!what && !ship) || !out) return;
+  const t = ctx.currentTime;
+  if (!what || !frame) { ship.level.gain.setTargetAtTime(0, t, 0.6); return; }
+  if (!ship) {
+    const spot = new PannerNode(ctx, { panningModel: 'HRTF', rolloffFactor: 0, positionZ: -5 });
+    const level = gain(0);
+    chain(level, spot, out);
+    const voices = Object.fromEntries(['saucer', 'engine', 'whoosh'].map((k) => { const g = gain(0); g.connect(level); return [k, g]; }));
+    // The saucer sings to itself: two gentle notes that slide and shiver.
+    const slide = gain(26);
+    chain(loop(wander(17, 0.5)), slide);
+    const shiver = new OscillatorNode(ctx, { frequency: 5.2 });
+    const depth = gain(5);
+    chain(shiver, depth);
+    shiver.start();
+    for (const [f, g] of [[294, 0.10], [441, 0.05], [147, 0.12]]) { const o = new OscillatorNode(ctx, { frequency: f }); slide.connect(o.frequency); depth.connect(o.frequency); chain(o, gain(g), voices.saucer); o.start(); }
+    for (const [f, g] of [[58, 0.20], [87.4, 0.12], [116.6, 0.06]]) { const o = new OscillatorNode(ctx, { type: 'triangle', frequency: f }); chain(o, gain(g), voices.engine); o.start(); }
+    chain(loop(brown()), filter('lowpass', 420), gain(0.5), voices.engine);
+    chain(loop(white()), filter('bandpass', 900, 0.7), gain(0.35), voices.whoosh);
+    chain(loop(brown()), filter('lowpass', 700), gain(0.6), voices.whoosh);
+    ship = { spot, level, voices };
+  }
+  const m = frame.matrixWorld.elements;
+  const e = ears.elements;
+  const v = [0, 1, 2].map((k) => m[k] * what.at[0] + m[k + 4] * what.at[1] + m[k + 8] * what.at[2] + m[k + 12] - e[k + 12]);
+  const [x, y, z] = [0, 4, 8].map((k) => v[0] * e[k] + v[1] * e[k + 1] + v[2] * e[k + 2]);
+  const far = Math.hypot(x, y, z);
+  for (const [p, q] of [[ship.spot.positionX, x], [ship.spot.positionY, y], [ship.spot.positionZ, z]]) p.setTargetAtTime(q / far * 5, t, 0.05);
+  ship.level.gain.setTargetAtTime(Math.min(1, 20 / far) ** 1.2 * what.loud, t, 0.12);
+  for (const [k, g] of Object.entries(ship.voices)) g.gain.setTargetAtTime(k === what.kind ? 1 : 0, t, 0.4);
 }
 
 // ---- Armor ------------------------------------------------------------------------------------

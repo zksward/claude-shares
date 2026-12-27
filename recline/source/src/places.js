@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { photoPlace } from './photo-place.js';
 import { woods } from './woods.js';
 import { midnight } from './midnight.js';
+import { asteroidLive } from './asteroid.js';
 import { castleLive } from './castle.js';
 import { manorLive } from './manor.js';
 
@@ -298,6 +299,7 @@ const LONDON = [
 
 // `mood` is what a place opens with until the reader picks one; `hearth` places have a fire to hear.
 export const PLACES = {
+  asteroid: { label: 'Asteroid ride', mood: 'night', hearth: true, space: true, build: () => asteroidLive('./places/asteroid-live') },
   castlelive: { label: 'Castle chamber in 3D', mood: 'night', hearth: true, build: () => castleLive('./places/castle-chamber-live') },
   manorlive: { label: 'Dark manor in 3D', mood: 'night', hearth: true, build: () => manorLive('./places/dark-manor-live') },
   midnight: { label: 'Midnight library', mood: 'dusk', build: () => midnight('./places/midnight-library') },

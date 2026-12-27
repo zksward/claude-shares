@@ -6,7 +6,7 @@ import { Panel, roundedPlane, canvasTexture } from './panel.js';
 import { makePlaces, PLACES } from './places.js';
 import { EYE } from './photo-place.js';
 import * as ambience from './ambience.js';
-import { MOODS } from './moods.js';
+import { MOODS, SKIES } from './moods.js';
 import { STYLES, isSpread, setPaper } from './styles.js';
 
 const thumbs = {};
@@ -342,7 +342,7 @@ export class Reader {
       if (this.passthrough) label('You’re reading in your own room. These are for VR.');
       const speed = !this.passthrough && this.places.current?.userData.stats?.(); // how fast it ran just before the menu opened
       label('Mood', speed?.fps ? `${Math.round(speed.fps)} fps, detail ${3 - speed.level} of 3` : undefined);
-      row(Object.entries(MOODS).map(([id, t]) => ({ id: `m-${id}`, label: t.label, size: 32, on: this.mood === id, act: () => this.set({ mood: id }) })), 78);
+      row(Object.entries(MOODS).map(([id, t]) => ({ id: `m-${id}`, label: (PLACES[s.place].space ? SKIES[id] : t).label, size: 32, on: this.mood === id, act: () => this.set({ mood: id }) })), 78);
       const seats = this.places.current?.userData.seats;
       if (seats?.length > 1) {
         const k = Math.min(s.seats[s.place] ?? 0, seats.length - 1);
@@ -353,11 +353,18 @@ export class Reader {
         out.push({ id: 'seat+', label: '›', size: 52, x: m + iw - 90, y, w: 90, h: 78, act: go(1) });
         y += 104;
       }
-      const { guests } = this.passthrough ? {} : this.places.current?.userData ?? {};
+      const { guests, flight } = this.passthrough ? {} : this.places.current?.userData ?? {};
       if (guests) { // people who now and then walk through
         const each = (iw - 20) / 2;
         out.push({ id: 'guests', label: s.guests ? `${guests.name}: now and then` : `${guests.name}: never`, size: 34, on: s.guests, x: m, y, w: each, h: 78, act: () => { this.set({ guests: !s.guests }); guests.on = this.settings.guests; } });
         out.push({ id: 'call', label: guests.here ? 'They are here' : 'Call them in now', size: 34, x: m + each + 20, y, w: each, h: 78, act: () => { if (!guests.here) { guests.call(); this.setMode(null); } } });
+        y += 104;
+      }
+      if (flight?.next) { // out in space: what is going by, and on to the next sight
+        const each = (iw - 20) / 2;
+        const { now, next } = flight;
+        out.push({ id: 'onward', label: `Fly on to ${next.name.replace(/^(The|A|An) /, (a) => a.toLowerCase())}`, size: 32, x: m, y, w: each, h: 78, act: () => { flight.onward(); this.setMode(null); } });
+        out.push({ id: 'call', label: now?.ship === 'A flying saucer' ? 'A saucer is here' : 'Call a flying saucer', size: 32, x: m + each + 20, y, w: each, h: 78, act: () => { flight.call(); this.setMode(null); } });
         y += 104;
       }
       all.slice(this.scroll, this.scroll + per).forEach(([id, p], i) => {
@@ -677,7 +684,7 @@ export class Reader {
   listen() {
     const away = this.resting || (document.hidden && !this.session);
     const place = PLACES[this.settings.place];
-    const sounds = { ...(MOODS[this.mood]?.sound) };
+    const sounds = { ...(place.space ? SKIES : MOODS)[this.mood]?.sound };
     if (!place.hearth) delete sounds.hearth;
     if (this.settings.place.startsWith('manor')) sounds.clock = 0.5;
     ambience.play(!away && this.settings.sound && !this.passthrough ? sounds : {}, { strength: MOODS[this.mood]?.fire ?? 1 });
@@ -688,6 +695,7 @@ export class Reader {
     const { current } = this.places;
     const { at, in: frame } = current?.userData.hearth ?? { at: ambience.HEARTHS[this.settings.place], in: current?.children[0] };
     ambience.place({ fire: at && frame ? SPOT.fromArray(at).applyMatrix4(frame.matrixWorld).toArray(HEARTH) : null, ears: this.head });
+    ambience.hum(this.settings.sound && !this.passthrough ? current?.userData.flight?.now?.hum : null, this.head, current?.userData.hearth?.in);
     for (const step of current?.userData.heard?.splice(0) ?? []) if (this.settings.sound && !this.passthrough) ambience.clank(step, this.head);
   }
 
@@ -721,6 +729,8 @@ export class Reader {
     const room = this.places.current?.userData;
     room?.tick?.(this.head, gap, this.session);
     this.hearken();
+    const far = room?.far ?? 200;
+    if (this.camera.far !== far) { this.camera.far = far; this.camera.updateProjectionMatrix(); }
     if (this.session && this.renderer.xr.getFoveation() !== (room?.foveation ?? 0)) this.renderer.xr.setFoveation(room?.foveation ?? 0);
     this.renderer.render(this.scene, this.camera);
   }

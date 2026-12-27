@@ -67,7 +67,7 @@ q = [J['mats'][m] for m in names]
 use = [LAY['used'].get(m, dict(layer=0, gain=1)) for m in names]
 emits = sorted({m['emit'] for m in q if m['emit']})
 CODE = {'shell_logs': 3, 'charlog': 3, 'ember': 3, 'floor': 4, 'bar_mirror': 6}
-code = np.array([CODE.get(m, 1 if d['wax'] else 2 if d['emit'] else 0) for m, d in zip(names, q)])
+code = np.array([CODE.get(m, 7 if m.startswith('crystal_') else 8 if m == 'regolith' else 1 if d['wax'] else 2 if d['emit'] else 0) for m, d in zip(names, q)])
 tint = np.array([[t * d['value'] * u['gain'] for t in d['tint']] for d, u in zip(q, use)])
 over = tint.max(1) > 2
 if over.any():
@@ -87,7 +87,7 @@ for k in range(3):
     mid[:, k] = np.bincount(OBJ, c[:, k], len(info))
 mid = (mid / cnt)[OBJ]
 BX = J.get('box') or dict(lo=[-4.7, -5.4, 0], hi=[4.7, 5.6, 5])
-(X0, Y0), (X1, Y1) = BX['lo'][:2], BX['hi'][:2]
+(X0, Y0), (X1, Y1) = J.get('cells') or (BX['lo'][:2], BX['hi'][:2])
 cell = lambda p, nx, ny: np.clip(((p[:, 0] - X0) / (X1 - X0) * nx).astype(int), 0, nx - 1) * ny + np.clip(((p[:, 1] - Y0) / (Y1 - Y0) * ny).astype(int), 0, ny - 1)
 grp = np.where(own, 100 + cell(c, 2, 2), cell(mid, 2, 4))
 blob, chunks, verts = bytearray(), [], 0

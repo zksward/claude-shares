@@ -16,8 +16,10 @@ const prepare = async (renderer, group) => {
   else renderer.compile(group, camera);
 };
 
-export async function loadManor(renderer, base, weather) {
+/** `outer`: makes what is outside, for a place that has no windows but the open sky (see space/flight.js). */
+export async function loadManor(renderer, base, weather, outer) {
   const { meta, light, col, nrm, parts, people } = await fetchManor(renderer, base);
+  if (outer) meta.box = { lo: [-13, -1, -21], hi: [12, 14, 21], glass: 0 }; // the part of it that has lamps
   const move = flicker(meta);
   const v3 = (...a) => ({ value: new THREE.Vector3(...a) });
   const n = (value = 0) => ({ value });
@@ -30,6 +32,7 @@ export async function loadManor(renderer, base, weather) {
     uFire: n(1), uFireLit: n(1), uFlame: n(1), uEmber: n(1), uFog: n(), uAir: n(), uBeam: n(), ...beams(meta.panes, meta.box.glass), uLow: v3(...meta.box.lo), uHigh: v3(...meta.box.hi), uFlick: { value: move.texture }, uNoise: { value: noiseTexture() },
     uCol: { value: col }, uNrm: { value: nrm }, uLf: { value: light.lf }, uLc: { value: light.lc }, uLs: { value: light.ls }, uDc: { value: light.dc }, uDs: { value: light.ds },
     uTop: v3(meta.top.fire, meta.top.candle, meta.top.sky), uEnvLit: n(4),
+    ...(outer && { uShine: v3(), uShineDir: v3(0, 1, 0), uSpotAt: v3(), uSpotLit: v3(), uGround: n() }),
     uEnv: { value: null }, uEnvAt: v3(), uUnder: { value: null }, uUnderAt: v3(), uBehind: { value: null }, uBehindAt: v3(), uCut: { value: new THREE.Vector4() },
   };
   uniforms.uSunDir.value.normalize();
@@ -43,6 +46,7 @@ export async function loadManor(renderer, base, weather) {
       const defines = { [kind.toUpperCase()]: 1 };
       if (as && !(extra === 'CAPTURE' && as !== 'special')) defines[as.toUpperCase()] = 1;
       if (extra) defines[extra] = 1;
+      if (outer) defines.OPEN_SKY = 1;
       if (men && extra !== 'CAPTURE') defines.FIGURES = 1;
       made.set(key, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, defines, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
     }
@@ -57,7 +61,7 @@ export async function loadManor(renderer, base, weather) {
       const near = [...meta.flames].sort((a, b) => c.distanceToSquared(new THREE.Vector3(...a.p)) - c.distanceToSquared(new THREE.Vector3(...b.p))).slice(0, 8);
       const uNear = { value: Array.from({ length: 8 }, (_, i) => (near[i] ? new THREE.Vector4(near[i].p[0], near[i].p[1] + 0.025, near[i].p[2], 1) : new THREE.Vector4(0, 9, 0, 0))) };
       m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-        glslVersion: THREE.GLSL3, uniforms: { ...uniforms, uNear }, defines: { VERT: 1 }, vertexShader: VERTEX, fragmentShader: GLASS,
+        glslVersion: THREE.GLSL3, uniforms: { ...uniforms, uNear }, defines: { VERT: 1, ...(outer && { OPEN_SKY: 1 }) }, vertexShader: VERTEX, fragmentShader: GLASS,
         depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       }));
       m.renderOrder = -16;
@@ -71,12 +75,15 @@ export async function loadManor(renderer, base, weather) {
     m.name = `${name ?? ''} ${kind}${as ? ` ${as}` : ''}`;
     group.add(m);
   }
-  const outside = panes(meta.panes, uniforms, weather);
+  for (const { geometry: { attributes: { mat }, index } } of outer ? parts : []) for (const v of index.array) if (mat.array[v * 4 + 3] === 8) { uniforms.uGround.value = mat.array[v * 4]; break; } // which picture is open ground
+  const flight = outer && await outer(renderer, base, uniforms);
+  const outside = flight ? flight.group : panes(meta.panes, uniforms, weather);
   const blaze = hearth(fire, uniforms);
   const spark = sparks(fire, uniforms);
   const flames = candles(meta.flames, uniforms);
-  const motes = dust(uniforms);
-  group.add(outside, blaze, spark, flames, motes);
+  const motes = !flight && dust(uniforms);
+  group.add(outside, blaze, spark, flames);
+  if (motes) group.add(motes);
   const burning = meta.flames.filter((f) => f.t);
   if (burning.length) group.add(torches(burning, uniforms));
   if (men) group.add(men.group);
@@ -101,17 +108,17 @@ export async function loadManor(renderer, base, weather) {
   const views = { uEnv: target(256), uUnder: target(512), uBehind: mirror && target(512) };
   const blank = new THREE.CubeTexture();
   for (const k of Object.keys(views)) uniforms[k].value = views[k]?.texture ?? blank;
-  const cams = Object.fromEntries(Object.entries(views).filter(([, t]) => t).map(([k, t]) => [k, new THREE.CubeCamera(0.05, 60, t)]));
+  const cams = Object.fromEntries(Object.entries(views).filter(([, t]) => t).map(([k, t]) => [k, new THREE.CubeCamera(0.05, outer ? 2000 : 60, t)]));
   let glassPlane; // where the mirror hangs, and which way it looks
   if (mirror) {
     const { normal, position } = mirror.geometry.attributes;
     const a = Math.abs(normal.getX(0)) > 0.6 ? 0 : 2;
     glassPlane = { a, s: Math.sign(normal.getComponent(0, a)), at: position.getComponent(0, a) };
   }
-  const carry = (m) => group.traverse((o) => o.matrixWorld.copy(m)); // everything in the room is modeled in place
+  const carry = (m) => group.traverse((o) => { if (o === group) o.matrixWorld.copy(m); else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); });
   const shoot = (k, eye) => {
     const at = uniforms[`${k}At`].value.copy(eye);
-    const hidden = [motes, spark];
+    const hidden = flight ? [spark, ...flight.hidden()] : [motes, spark];
     if (men) hidden.push(men.group);
     const { uRoom, uUnroom, uFade, uLinear, uCut, uFireLit, uFire } = uniforms;
     uCut.value.set(0, 1, 0, -9);
@@ -129,6 +136,7 @@ export async function loadManor(renderer, base, weather) {
     const taken = Object.keys(views).map((v) => uniforms[v].value);
     for (const v of Object.keys(views)) uniforms[v].value = blank; // nothing may read what is being drawn
     uRoom.value = uUnroom.value = still; uFade.value = 1; uLinear.value = 1; uFireLit.value = uFire.value;
+    if (flight) flight.uniforms.uExposure.value = 1 / uniforms.uExposure.value; // the sky is drawn as bright as it should look, the room in its own light
     const xr = renderer.xr.enabled;
     renderer.xr.enabled = false;
     const auto = group.matrixWorldAutoUpdate;
@@ -142,6 +150,7 @@ export async function loadManor(renderer, base, weather) {
     renderer.xr.enabled = xr;
     [uRoom.value, uUnroom.value, uFade.value, uFireLit.value] = had;
     uLinear.value = 0;
+    if (flight) flight.uniforms.uExposure.value = 1;
     Object.keys(views).forEach((v, i) => { uniforms[v].value = taken[i]; });
     hidden.forEach((o, i) => { o.visible = was[i]; });
     dress();
@@ -171,7 +180,9 @@ export async function loadManor(renderer, base, weather) {
   };
   /** Draw less: 1 leaves out dust and sparks, 2 uses the plain shader, 3 thins the fire. */
   const ease = (level) => {
-    motes.visible = spark.visible = level < 1;
+    spark.visible = level < 1;
+    if (motes) motes.visible = level < 1;
+    flight?.ease(level);
     if (level === 2) {
       const next = new THREE.Group();
       for (const m of solid) next.add(new THREE.Mesh(m.geometry, material(m.userData.kind, m.userData.as, 'LITE')));
@@ -182,7 +193,7 @@ export async function loadManor(renderer, base, weather) {
   if (men) men.group.visible = true;
   await prepare(renderer, group);
   if (men) men.group.visible = false;
-  return { group, men, uniforms, update, reflectFrom, settle, mood, ease, meta };
+  return { group, men, flight, uniforms, update, reflectFrom, settle, mood, ease, meta };
 }
 
 /** Where the tall windows on the right let the sun or moon in, as three spans along the wall. */

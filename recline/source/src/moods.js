@@ -35,3 +35,13 @@ export const MOODS = {
     sound: { crickets: 0.12, owl: 0.5, wind: 0.2, hearth: 0.8 },
   },
 };
+
+// Out in space the same six moods are six skies, with sounds of their own.
+export const SKIES = {
+  storm: { label: 'Storm cloud', sound: { space: 0.8, wind: 0.5, hearth: 0.9 } },
+  sunny: { label: 'Golden', sound: { space: 0.7, hearth: 0.8 } },
+  dusk: { label: 'Rose cloud', sound: { space: 1, hearth: 0.8 } },
+  fog: { label: 'Teal mist', sound: { space: 1, wind: 0.12, hearth: 0.8 } },
+  snow: { label: 'Icy', sound: { space: 0.9, wind: 0.25, hearth: 0.9 } },
+  night: { label: 'Deep space', sound: { space: 0.9, hearth: 0.8 } },
+};

@@ -72,6 +72,9 @@ float glint(vec3 N, vec3 L, vec3 V, float a){
   return a2 / (d * d * max(.1, l * l) * (a * 4. + 2.));
 }
 vec3 walls(vec3 P, vec3 R){ // from P along R to the walls of the room
+#ifdef OPEN_SKY
+  return P + normalize(R) * 40.;
+#endif
   R += vec3(1e-4); vec3 m = max((uLow - P) / R, (uHigh - P) / R);
   return P + R * max(.01, min(m.x, min(m.y, m.z)));
 }
@@ -141,6 +144,9 @@ void main(){
 export const FRAGMENT = COMMON + UNPACK + FINISH + SURFACE + /* glsl */`
 in vec3 vP, vN; in vec2 vUv; in vec4 vTint; flat in vec4 vMat; out vec4 frag;
 uniform vec3 uTop; uniform float uEmber;
+#ifdef OPEN_SKY
+uniform vec3 uShine, uShineDir, uSpotAt, uSpotLit; // the light of worlds going by, and of whatever hovers above
+#endif
 #ifdef MAP
 in vec2 vLm; uniform sampler2D uLf, uLc, uLs, uDc, uDs;
 #else
@@ -174,8 +180,18 @@ vec2 shade(vec3 P){
 #endif
 void main(){
   vec3 uvw = vec3(vUv, floor(vMat.x + .5));
-  vec3 albedo = colour(texture(uCol, uvw).rgb) * vTint.rgb * vTint.rgb * 2.; vec4 q = texture(uNrm, uvw);
-  float metal = max(q.a, vMat.y), sheen = vMat.z, code = floor(vMat.w + .5), ao = 1.;
+  vec4 q = texture(uNrm, uvw); vec3 paint = texture(uCol, uvw).rgb; float code = floor(vMat.w + .5), ao = 1.;
+#ifdef OPEN_SKY
+  if (code == 8.) { // open ground: a second, larger and turned reading hides that the picture repeats
+    vec3 w = vec3(mat2(.8, .6, -.6, .8) * vUv * .31 + .37, uvw.z), t = texture(uCol, w).rgb; paint = mix(paint, t, .45) * (.55 + .95 * textureLod(uCol, vec3(w.xy * .23, w.z), 3.).g);
+    q.rg = mix(q.rg, texture(uNrm, w).rg, .35); q.rg = mix(vec2(.5), q.rg, .7);
+  }
+#endif
+  vec3 albedo = colour(paint) * vTint.rgb * vTint.rgb * 2.;
+#ifdef OPEN_SKY
+  if (code == 8.) albedo *= .32;
+#endif
+  float metal = max(q.a, vMat.y), sheen = vMat.z;
   float rough = clamp(q.b + (code == 2. ? 0. : vTint.a * 2. - 1.), .07, 1.);
   vec3 E = eyeAt(), V = E - vP; float dist = length(V); V /= dist;
   vec3 G = normalize(vN);
@@ -188,7 +204,14 @@ void main(){
 #else
   fire = vFire.rgb; candle = vCandle.rgb; sky = vSky.rgb; Lc = normalize(vLc); Ls = normalize(vLs); sun = vSky.a * vSky.a * vSky.a * 4.; ao = vFire.a;
 #endif
-  fire *= uFireTint * uFireLit; candle *= uCandle; sky *= uSky; vec3 day = uSun * sun;
+  fire *= uFireTint * uFireLit; candle *= uCandle; vec3 day = uSun * sun;
+#ifdef OPEN_SKY
+  { vec3 b = uSpotAt - vP; float k = length(b.xz) / 4.2, h = max(b.y, 1.); vec3 open = sky;
+    sky *= uSky + uShine * pow(max(dot(G, uShineDir) * .5 + .5, 0.), 1.5) * 1.6;
+    sky += open * uSpotLit * exp(-k * k * k) * max(G.y, .1) * (1. + .35 * sin(length(b.xz) * 5. - uTime * 4.)); }
+#else
+  sky *= uSky;
+#endif
 #ifdef SPECIAL
   if (code == 3.) fire *= vec3(.22, .13, .08); // the logs burn from within; what falls on them from outside is little
 #endif
@@ -244,6 +267,16 @@ void main(){
 #ifdef SPECIAL
   if (code == 1.) seen += uCandle * vec3(1., .42, .12) * (vGlow.x * .9) * flicker(vP); // light soaking down through the wax
   else if (code == 2.) seen += albedo * uCandle * vec3(1., .70, .46) * (vGlow.x * .42);
+#ifdef OPEN_SKY
+  else if (code == 7.) { // crystals that hold a little light of their own, deeper where one looks further into them
+    vec3 F = normalize(cross(dFdx(vP), dFdy(vP))); float into = abs(dot(F, V)); vec2 p = vP.xz * .7 + vP.y * vec2(.9, -.6);
+    float vein = texture(uNoise, p + V.xy * .10).r, deep = texture(uNoise, p * 2.1 - V.yz * .16).g, breath = .85 + .15 * sin(uTime * .5 + vP.x * .7 + vP.z);
+    vec3 hue = albedo / max(max(albedo.r, albedo.g), max(albedo.b, .01));
+    float edge = 1. - into, tip = texture(uNoise, vP.xz * .4 + vP.y * .55).b;
+    seen = seen * .16 + hue * hue * hue * (.010 + .050 * into * into * smoothstep(.15, .9, vein) + .12 * pow(max(0., deep - .45), 1.5) + .035 * edge * edge * edge) * (.45 + 1.1 * tip) * breath * dot(uCandle, vec3(.4));
+    seen += mix(vec3(1.), hue, .6) * around(vP, refract(-V, F, .66), .15) * .5 + around(vP, reflect(-V, F), .03) * (.05 + .8 * pow(edge, 4.));
+  }
+#endif
   else if (code == 3.) { // embers: slow heat crawling through the cracks
     vec2 p = vP.xz * 5.3 + vP.y * vec2(3.9, -4.7); vec4 n = texture(uNoise, p + vec2(uTime * .005, -uTime * .003)), m = texture(uNoise, p * 2.3 - uTime * .009);
     float crack = 1. - abs(n.r + m.g - 1.) * 5., deep = clamp(vGlow.x, 0., 1.), breath = .55 + .45 * m.b + .25 * (uFireLit - 1.);
@@ -269,13 +302,20 @@ void main(){
   vec3 G = normalize(vN), N = normalize(mix(G, F, .75)); float nv = max(dot(N, V), 0.);
   vec3 R = reflect(-V, N), T = refract(-V, N, .66); T = reflect(T, normalize(F + .55 * sin(F.yzx * 37.))); // in, off a back facet, and out
   vec3 light = vCandle.rgb * uCandle + vFire.rgb * uFireTint * uFireLit + vSky.rgb * uSky;
+#ifdef OPEN_SKY
+  vec3 c = around(vP, R, .1) * (.03 + .55 * pow(1. - nv, 5.)) + around(vP, T, .3) * .012 + light * .010; // clean panes, so that the stars are what one sees
+#else
   vec3 c = around(vP, R, .08) * (.05 + .95 * pow(1. - nv, 5.)) + around(vP, T, .2) * vec3(.20, .19, .17) + light * .018;
+#endif
   vec3 spread = normalize(cross(F, V) + 1e-4) * .015, s = vec3(0.);
   for (int i = 0; i < 8; i++) {
     vec3 L = uNear[i].xyz - vP; float q = inversesqrt(dot(L, L)); L *= q;
     vec3 d = vec3(dot(T + spread, L), dot(T, L), dot(T - spread, L)) / 1.0003; float m = max(dot(R, L), 0.);
     s += (exp2((d - 1.) * 420.) * 2.2 + exp2((m - 1.) * 900.) * 1.4) * uNear[i].w;
   }
+#ifdef OPEN_SKY
+  s = vec3(0.);
+#endif
   c = (c + s * uCandle * vec3(1., .74, .46)) * vTint.rgb * vTint.rgb * 2.;
   frag = vec4(pow(aces(c * uExposure), vec3(1. / 2.2)) * uFade * .85, 0.);
 }`;

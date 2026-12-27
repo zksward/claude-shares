@@ -287,6 +287,7 @@ def finish():
         uv = np.zeros((nl, 2), 'f4')
         if src:
             u = np.empty(nl * 2, 'f4'); src.data.foreach_get('uv', u); uv = u.reshape(-1, 2).copy()
+        if o.get('top'): nor[:, 2] *= o['top']  # open ground keeps one way up, so that its picture has no seams
         ax = np.repeat(np.argmax(nor, 1), ls); lm = np.repeat(mi, ls); p = co[vi]
         ext = p.max(0) - p.min(0); long = int(np.argmax(ext))
         for j, m in enumerate(me.materials):

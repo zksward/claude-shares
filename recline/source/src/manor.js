@@ -43,15 +43,16 @@ export const manorLive = (dir) => liveRoom(dir, { seats: SEATS, light: LIGHT });
 /**
  * A room that is really there, from the files in `dir`.
  * @param {{ seats: Array, light: object, guests?: string }} room  `light` has an entry for each mood; `guests` names the people who now and then walk
- *   through, if any do: then `userData.guests` can call them
+ *   through, if any do: then `userData.guests` can call them; `flight` fetches what flies past a place that is out in space
  */
-export function liveRoom(dir, { seats: SEATS, light: LIGHT, guests }) {
+export function liveRoom(dir, { seats: SEATS, light: LIGHT, guests, flight }) {
   const base = LIGHT.storm;
   const place = new THREE.Group();
   const { userData } = place;
   userData.photo = true;
   userData.seats = SEATS.map((s) => s[0]);
   userData.info = Promise.resolve();
+  if (flight) userData.far = 9000;
   userData.foveation = 0.4; // this room asks more of the headset than a picture, so the edges of the view are drawn a little softer
   userData.light = LIGHT;
 
@@ -76,7 +77,8 @@ export function liveRoom(dir, { seats: SEATS, light: LIGHT, guests }) {
       uTime: n(), uAmbient: n(0.55), uSeen: n(1), uRain: n(), uSnow: n(), uWet: n(), uNight: n(),
     };
     const { loadManor } = await import('./manor/room.js');
-    room = await loadManor(r, `${dir}/`, weather);
+    room = await loadManor(r, `${dir}/`, weather, flight && (await flight()).loadFlight);
+    if (room.flight) userData.flight = tour(room.flight);
     userData.uniforms = weather;
     userData.room = room;
     const { p } = room.meta.fire;
@@ -98,6 +100,7 @@ export function liveRoom(dir, { seats: SEATS, light: LIGHT, guests }) {
   async function feel(id) {
     const m = moodOf(id);
     const l = LIGHT[id] ?? base;
+    if (room.flight) { await room.flight.mood(l); return () => room.mood(l); }
     const live = !m.view && !l.night;
     const [picture, storm, trees, bolts] = await Promise.all([
       m.view ? view(m.view) : blank, live ? view('storm') : null, live || l.night ? view('trees') : null, live ? view('bolts') : null,
@@ -173,6 +176,17 @@ export function liveRoom(dir, { seats: SEATS, light: LIGHT, guests }) {
     while (log.length > 1 && time - log[0][0] > 2) time -= log.shift()[0];
   }
 
+  // ---- A flight ----
+  let leap = 0; // seconds to skip as soon as it is dark
+  const tour = (f) => ({
+    /** What is passing: { name, ship }, either may be null. */
+    get now() { return f.now; },
+    get next() { return f.onward(clock); },
+    /** On to the next world, through a moment of darkness. */
+    onward() { leap = f.onward(clock).wait; fade = 0; },
+    call() { f.call(clock); },
+  });
+
   // ---- People passing through ----
   let next = 35; // seconds until they come: soon after sitting down, then every few minutes
   let act = 0;
@@ -205,11 +219,13 @@ export function liveRoom(dir, { seats: SEATS, light: LIGHT, guests }) {
     uRoom.value.copy(room.group.matrixWorld);
     uUnroom.value.copy(uRoom.value).invert();
     weather.uTime.value = clock % 3600;
-    if (!held) strike(clock, moodOf(userData.now.mood).flash);
+    if (!held && !room.flight) strike(clock, moodOf(userData.now.mood).flash);
     const l = LIGHT[userData.now.mood] ?? base;
     const flash = weather.uFlash.value.x; // lightning comes in at the windows
     uSky.value.set(...l.sky).addScalar(flash * 7);
     room.update(clock % 3600);
+    if (leap && uFade.value < 0.03) { room.flight.leap(clock, leap); leap = 0; fade = 1; }
+    room.flight?.tick(clock, held ? 0 : dt, held);
     if (room.men) { if (userData.guests.on || !next || room.men.now || userData.scene) visit(held ? 0 : dt); }
     if (stale) { stale = false; room.reflectFrom(at); }
     if (!ready) ready = room.settle(held);

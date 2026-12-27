@@ -56,7 +56,7 @@ function sort(meta, geo) {
       for (let i = 0; i < index.length; i += 3) {
         const v = index[i];
         const code = a.mat[v * 4 + 3];
-        const as = code === 4 ? 'floor' : code === 6 || (code === 5 && Math.abs(a.nor[v * 4 + 1]) < 40) ? 'mirror' : code >= 1 && code <= 3 ? 'special' : null;
+        const as = code === 4 ? 'floor' : code === 6 || (code === 5 && Math.abs(a.nor[v * 4 + 1]) < 40) ? 'mirror' : (code >= 1 && code <= 3) || code === 7 ? 'special' : null;
         (as ? (out[as] ??= []) : keep).push(index[i], index[i + 1], index[i + 2]);
       }
       for (const [as, list] of Object.entries(out)) (apart[`${ch.kind} ${as}`] ??= []).push({ a, list });
@@ -107,7 +107,7 @@ function glow(meta, { pos, mat, tint }) {
       }
       out[i * 2] = best;
     } else if (code === 2) out[i * 2] = meta.emit?.[tint[i * 4 + 3]] ?? 1;
-    else out[i * 2] = Math.max(0, 1 - Math.hypot((x - f.p[0]) / f.w, (z - f.p[2]) / f.w) * 1.7) - Math.max(0, y - f.p[1]) / f.h * 1.2;
+    else if (code === 3) out[i * 2] = Math.max(0, 1 - Math.hypot((x - f.p[0]) / f.w, (z - f.p[2]) / f.w) * 1.7) - Math.max(0, y - f.p[1]) / f.h * 1.2;
   }
   return out;
 }
